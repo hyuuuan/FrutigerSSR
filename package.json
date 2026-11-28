@@ -1,0 +1,27 @@
+{
+  "name": "frutiger-ssr",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "preview": "vite preview",
+    "assets": "node scripts/assets.mjs",
+    "test": "playwright test",
+    "verify:visual": "node scripts/verify.mjs visual",
+    "benchmark": "node scripts/verify.mjs benchmark"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/three": "0.187.0",
+    "@webgpu/types": "0.1.74",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

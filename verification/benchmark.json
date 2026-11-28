@@ -1,0 +1,104 @@
+{
+  "host": {
+    "machine": "Apple M1 Max",
+    "arch": "arm64",
+    "browser": "Chromium 159.0.8154.6",
+    "headless": true
+  },
+  "duration": 60,
+  "runs": [
+    {
+      "run": 1,
+      "disabled": null,
+      "frames": 3597,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 2,
+      "p95CpuMs": 2.4,
+      "medianSampledGpuMs": 3.71,
+      "p95SampledGpuMs": 5.21,
+      "medianDrawCalls": 181,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 139,
+      "triangles": 702323,
+      "geometries": 70,
+      "textures": 49,
+      "gpuMs": 2.504254,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 2,
+      "disabled": null,
+      "frames": 3597,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 2,
+      "p95CpuMs": 2.4,
+      "medianSampledGpuMs": 3.97,
+      "p95SampledGpuMs": 5.11,
+      "medianDrawCalls": 181,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 139,
+      "triangles": 702323,
+      "geometries": 70,
+      "textures": 49,
+      "gpuMs": 2.416838,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 3,
+      "disabled": null,
+      "frames": 3598,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 2,
+      "p95CpuMs": 2.4,
+      "medianSampledGpuMs": 3.78,
+      "p95SampledGpuMs": 5.53,
+      "medianDrawCalls": 181,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 139,
+      "triangles": 702323,
+      "geometries": 70,
+      "textures": 49,
+      "gpuMs": 3.066995,
+      "gpuTimestamps": true
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Renderer smoke test</title>
+<script type="module">
+  import { WebGPURenderer, Scene, PerspectiveCamera, Mesh, BoxGeometry, MeshBasicNodeMaterial, Color } from 'three/webgpu';
+  import { color } from 'three/tsl';
+  const forceWebGL = location.search.includes('webgl');
+  const renderer = new WebGPURenderer({ forceWebGL });
+  await renderer.init();
+  renderer.setSize(96, 96);
+  document.body.append(renderer.domElement);
+  const scene = new Scene();
+  scene.background = new Color(0x153c57);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 50);
+  camera.position.set(0, 0, 4);
+  const material = new MeshBasicNodeMaterial();
+  material.colorNode = color(0x8dedb5);
+  scene.add(new Mesh(new BoxGeometry(), material));
+  renderer.render(scene, camera);
+  document.body.dataset.ready = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
+</script>

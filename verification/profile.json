@@ -1,0 +1,166 @@
+{
+  "host": {
+    "machine": "Apple M1 Max",
+    "arch": "arm64",
+    "browser": "Chromium 159.0.8154.6",
+    "headless": true
+  },
+  "duration": 8,
+  "runs": [
+    {
+      "run": 1,
+      "disabled": null,
+      "frames": 477,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "medianCpuMs": 2.2,
+      "p95CpuMs": 2.7,
+      "medianSampledGpuMs": 4.54,
+      "p95SampledGpuMs": 6.35,
+      "medianDrawCalls": 197,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 166,
+      "triangles": 706438,
+      "geometries": 70,
+      "textures": 49,
+      "gpuMs": 3.408323,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 2,
+      "disabled": "planar",
+      "frames": 477,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 1.8,
+      "p95CpuMs": 2.7,
+      "medianSampledGpuMs": 4.06,
+      "p95SampledGpuMs": 5.2,
+      "medianDrawCalls": 142,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": false,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 129,
+      "triangles": 396606,
+      "geometries": 70,
+      "textures": 52,
+      "gpuMs": 4.083479,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 3,
+      "disabled": "ssr",
+      "frames": 477,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 2.1,
+      "p95CpuMs": 2.8,
+      "medianSampledGpuMs": 3.45,
+      "p95SampledGpuMs": 5.47,
+      "medianDrawCalls": 192,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": false,
+        "ao": true,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 162,
+      "triangles": 706444,
+      "geometries": 70,
+      "textures": 52,
+      "gpuMs": 3.364282,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 4,
+      "disabled": "ao",
+      "frames": 477,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "medianCpuMs": 2.3,
+      "p95CpuMs": 2.8,
+      "medianSampledGpuMs": 5.04,
+      "p95SampledGpuMs": 6.74,
+      "medianDrawCalls": 196,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": false,
+        "temporal": true,
+        "bloom": true
+      },
+      "drawCalls": 167,
+      "triangles": 706449,
+      "geometries": 70,
+      "textures": 56,
+      "gpuMs": 6.093491,
+      "gpuTimestamps": true
+    },
+    {
+      "run": 5,
+      "disabled": "bloom",
+      "frames": 477,
+      "meanFps": 60,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "medianCpuMs": 2,
+      "p95CpuMs": 3.1,
+      "medianSampledGpuMs": 4.56,
+      "p95SampledGpuMs": 6.84,
+      "medianDrawCalls": 186,
+      "backend": "WebGPU",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active": {
+        "planar": true,
+        "ssr": true,
+        "ao": true,
+        "temporal": true,
+        "bloom": false
+      },
+      "drawCalls": 158,
+      "triangles": 706453,
+      "geometries": 70,
+      "textures": 50,
+      "gpuMs": 4.350851,
+      "gpuTimestamps": true
+    }
+  ]
+}

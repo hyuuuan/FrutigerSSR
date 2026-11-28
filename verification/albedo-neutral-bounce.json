@@ -1,0 +1,11 @@
+{
+  "receiver": "neutral diffuse",
+  "bounceSurface": "red diffuse",
+  "samples": 96,
+  "meanLinearRgb": [
+    0.10292113489574856,
+    0.005941139054711029,
+    0.0044153152011858765
+  ],
+  "redToGreen": 17.323468437275036
+}
