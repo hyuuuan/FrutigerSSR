@@ -1,6 +1,6 @@
 # Aquarium Lounge
 
-Aquarium Lounge is a desktop first-person architectural rendering in an original Frutiger Aero pavilion. The opening camera looks through a porcelain arch toward a circular aquarium, curved glazing, cream seating, and a reflective lime floor.
+Aquarium Lounge is a desktop first-person architectural rendering in an original Frutiger Aero pavilion. The opening camera looks through a porcelain arch toward a circular aquarium, curved glazing, cream seating, and a reflective lime floor. The original lounge connects to two interior wings.
 
 ## Play
 
@@ -10,6 +10,10 @@ npm run dev
 ```
 
 Open the URL printed by Vite. Select **Play**, use **WASD** to move, **Shift** to sprint, and the mouse to look around. The sphere moves when you walk into it. **Escape** pauses and **F3** opens renderer diagnostics. Use **Settings** for field of view, mouse sensitivity, graphics presets, and individual effect controls. If the browser declines pointer lock, drag the viewport to look.
+
+- **Aquarium Gallery.** Go through the turquoise-trimmed arch on the left wall for panoramic kelp tanks, halo lights, and a climbable staircase. Use `?room=gallery` to start here.
+- **Bubble Suite.** Turn around at the original spawn and go through the lime-trimmed arch for a tufted chaise, clear bubble pendants, and sunlit arches. Use `?room=suite` to start here.
+
 
 `npm run build` produces the deployable static site in `dist/`. Use `npm run preview` to serve it locally.
 

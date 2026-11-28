@@ -24,8 +24,10 @@ export class LoungePhysics {
   private constructor(private readonly assets: LoungeAssets, start: Triple) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = step;
-    for (const { position: [x, y, z], size: [w, h, d] } of assets.suite.colliders) {
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z));
+    for (const { position: [x, y, z], size: [w, h, d], yaw = 0 } of assets.suite.colliders) {
+      const shape = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z);
+      if (yaw) shape.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+      this.world.createCollider(shape);
     }
     this.player = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(start[0], standingEye - eyeToCenter, start[2]));

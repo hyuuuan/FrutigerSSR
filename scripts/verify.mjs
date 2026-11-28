@@ -47,7 +47,7 @@ try {
     for (const backend of ['webgpu', 'webgl2']) {
       if (process.env.FRUTIGER_BACKEND && process.env.FRUTIGER_BACKEND !== backend) continue;
       const { page, errors } = await createPage(backend);
-      const names = (process.env.FRUTIGER_SHOTS ?? 'entrance,aquarium,window').split(',');
+      const names = (process.env.FRUTIGER_SHOTS ?? 'entrance,aquarium,window,gallery,suite').split(',');
       if (backend === 'webgpu' && names.includes('entrance') && !process.env.FRUTIGER_SHOTS) {
         await page.screenshot({ path: decodeURIComponent(new URL('play-menu.png', directory).pathname) });
       }

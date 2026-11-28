@@ -49,7 +49,10 @@ async function start() {
     const forceWebGL = params.get('backend') === 'webgl';
     const load = async (force: boolean) => {
       const assets = await loadLounge(ratio => ui.progress(ratio));
-      const spawn = assets.suite.cameras.find(shot => shot.id === assets.suite.spawn)!;
+      const requestedRoom = params.get('room');
+      const room = requestedRoom === 'gallery' || requestedRoom === 'suite' ? requestedRoom : assets.suite.spawn;
+      const spawn = assets.suite.cameras.find(shot => shot.id === room) ??
+        assets.suite.cameras.find(shot => shot.id === assets.suite.spawn)!;
       const instance = await LoungeRenderer.create(ui.canvas, assets, force, params.has('verify'));
       pendingEngine = instance;
       const options = loadPreferences(instance.webgpu, spawn.fov);

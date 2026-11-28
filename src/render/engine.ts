@@ -89,12 +89,12 @@ export class LoungeRenderer {
     this.sun.shadow.bias = -.00024;
     this.sun.shadow.normalBias = .024;
     this.sun.shadow.radius = 3;
-    this.sun.shadow.camera.left = -11;
-    this.sun.shadow.camera.right = 11;
-    this.sun.shadow.camera.top = 10;
-    this.sun.shadow.camera.bottom = -9;
+    this.sun.shadow.camera.left = -19;
+    this.sun.shadow.camera.right = 22;
+    this.sun.shadow.camera.top = 20;
+    this.sun.shadow.camera.bottom = -19;
     this.sun.shadow.camera.near = .15;
-    this.sun.shadow.camera.far = 35;
+    this.sun.shadow.camera.far = 58;
     const aquariumLight = new PointLight(0xb9f4ff, 7.8, 2.65, 2);
     aquariumLight.position.set(-1.7, 3.57, -7.31);
     this.scene.add(this.sun, this.sun.target, aquariumLight, assets.model, this.bubbles);
@@ -104,7 +104,19 @@ export class LoungeRenderer {
     ground.rotation.x = -Math.PI / 2;
     this.scene.add(ground);
     this.reflections = reflector({ target: ground, resolutionScale: .5, generateMipmaps: true, bounces: false });
-    this.planarBaseUpdate = this.reflections.reflector.updateBeforeType;
+    const planar = this.reflections.reflector;
+    const capture = planar.updateBefore.bind(planar);
+    planar.updateBefore = frame => {
+      // All three floors read the same planar texture. Hide them while it is being captured.
+      const visible = assets.floors.filter(surface => surface.visible);
+      for (const surface of visible) surface.visible = false;
+      try {
+        return capture(frame);
+      } finally {
+        for (const surface of visible) surface.visible = true;
+      }
+    };
+    this.planarBaseUpdate = planar.updateBeforeType;
     this.stage = shadeLounge(assets, this.controls, this.reflections);
     this.originalMaterials = this.stage.artDebug.map(mesh => mesh.material);
     assets.model.traverse(object => {
@@ -165,7 +177,7 @@ export class LoungeRenderer {
         return;
       }
       const attr = mesh.geometry.hasAttribute('uv1');
-      const floor = mesh === this.assets.floor;
+      const floor = this.assets.floors.includes(mesh);
       const key = mode === 'reflection' ? (floor ? 'reflection-floor' : 'reflection-probe') : (attr ? 'uv1' : 'none');
       let material = this.debugMaterials.get(key);
       if (!material) {

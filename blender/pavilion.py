@@ -24,13 +24,18 @@ CAMERAS = [
     {"id": "entrance", "position": [-2.85, 1.64, 6.68], "target": [0.20, 2.03, -5.4]},
     {"id": "aquarium", "position": [-0.55, 1.57, 0.0], "target": [-1.30, 2.27, -7.0]},
     {"id": "window", "position": [-2.7, 1.65, 0.15], "target": [4.3, 1.66, -4.1]},
+    {"id": "gallery", "position": [-13.08, 1.64, 4.0], "target": [-17.3, 2.00, -5.35]},
+    {"id": "suite", "position": [-1.99, 1.64, 9.1], "target": [.58, 2.06, 18.3]},
 ]
 PROBES = [
     {"id": "lounge", "position": [-2, 1.75, 1.7], "min": [-7.5, 0, -7.75], "max": [7.5, 5.2, 7.0]},
-    {"id": "window", "position": [4.15, 1.8, -2.4], "min": [-7.5, 0, -7.75], "max": [7.5, 5.2, 7.0]},
+    {"id": "window", "position": [4.15, 1.8, -2.4], "min": [-7.5, 0, -7.75], "max": [7.5, 5.2, 7.55]},
+    {"id": "gallery", "position": [-16.25, 1.86, .1], "min": [-22.65, 0, -7.81], "max": [-7.39, 5.2, 7.49]},
+    {"id": "suite", "position": [.1, 1.77, 14.25], "min": [-7.4, 0, 7.46], "max": [7.4, 5.2, 19.6]},
 ]
 CALIBRATION = {"position": [0.92, 0.32, 0.8], "radius": 0.32}
-ATLAS = {"floor": 768, "shell": 1536, "furnishings": 1024}
+ATLAS = {"floor": 768, "shell": 1536, "furnishings": 1024, "gallery": 1536,
+         "galleryfloor": 768, "suite": 1536, "suitefloor": 768}
 rng = random.Random(40387)
 groups = {}
 materials = {}
@@ -74,14 +79,31 @@ def palette():
     mat("Pistachio Trim", "ADC247", .29, coat=.35)
     mat("Chrome", "D4E1E3", .19, .97)
     mat("Brushed Alloy", "A8BFB2", .31, .76)
+    mat("Gallery Porcelain", "E3F6F3", .24, coat=.24)
+    mat("Lagoon Lacquer", "137C94", .22, coat=.41)
+    mat("Gallery Water", "0789B1", .31, emission=1.30)
+    mat("Lamp Ice", "ACEEFD", .31, emission=3.0)
+    mat("Lamp Lime", "D7F28B", .32, emission=2.4)
+    mat("Suite Lacquer", "9DBD3A", .23, coat=.49)
+    mat("Suite Inset", "CDE579", .20, coat=.46)
+    mat("Suite Backdrop", "81AD26", .26, coat=.48)
+    mat("Moss Boucle", "70942A", .87)
+    mat("Moss Accent", "9EAF31", .81)
+    mat("Pearl Pile", "ECECD4", .93)
+    mat("Suite Bubble Relief", "D7EDB1", .15, .14, .60)
+    for name, tint in (("Gallery Glazing", "BFF3F9"), ("Gallery Bubbles", "8AEADD"), ("Suite Clear Bubbles", "DCEBB7")):
+        pane = mat(name, tint, .094, coat=.39)
+        pane.inputs["Transmission Weight"].default_value = .92
+        pane.inputs["IOR"].default_value = 1.16
     mat("Pearl Upholstery", "EEE8CB", .41, coat=.13)
     mat("Upholstery Seam", "C6C09F", .57)
     mat("Sea Glass", "54A99C", .32, coat=.32)
     mat("Pool Dark", "105A59", .39)
     mat("Aquarium Rim", "CBDB4E", .22, coat=.65)
     mat("Tank Water", "32BED1", .34, emission=.7)
-    mat("Aquarium Sand", "D5CE8B", .77)
-    mat("Fish Gold", "F3A324", .28, .06, .4, .03)
+    mat("Aquarium Sand", "BFB48D", .80)
+    mat("Aquarium Stone", "57685E", .78)
+    mat("Fish Gold", "F89929", .34, .06, .4)
     mat("Fish Pale", "F9D66B", .39, coat=.22, emission=.03)
     mat("Fish Fin", "ECA02C", .39, coat=.23)
     mat("Fish Iris", "6D4112", .34)
@@ -91,7 +113,9 @@ def palette():
     mat("Leaf Olive", "668745", .57)
     mat("Leaf Bright", "85A04A", .51)
     mat("Leaf Forest", "30653E", .53)
-    mat("Leaf Sage", "739467", .57)
+    mat("Leaf Sage", "669158", .53)
+    mat("Leaf Canopy", "84A85F", .73)
+    mat("Leaf Midrib", "859454", .56)
     mat("Branch", "61513A", .81)
     mat("Earth", "485131", .93)
     mat("Meadow", "7EA648", .92)
@@ -198,7 +222,7 @@ def oval_face(name, center, radii, label, group=None, segments=128):
     return mesh(name, verts, [tuple(range(segments))], label, group)
 
 
-def radial_profile(name, cx, cy, segments, profile, label, group=None):
+def radial_profile(name, cx, cy, segments, profile, label, group=None, *, reverse=False):
     verts = [(cx + r * math.cos(i * 2 * PI / segments), cy + r * math.sin(i * 2 * PI / segments), z)
              for r, z in profile for i in range(segments)]
     faces = []
@@ -207,6 +231,8 @@ def radial_profile(name, cx, cy, segments, profile, label, group=None):
             a = j * segments + i
             b = j * segments + (i + 1) % segments
             faces.append((a, b, b + segments, a + segments))
+    if reverse:
+        faces = [tuple(reversed(face)) for face in faces]
     return mesh(name, verts, faces, label, group, True)
 
 
@@ -242,8 +268,11 @@ def shutter(name, place, center, depth, half_width, spring, rise, bottom, ceilin
     return coords
 
 
-def collider(name, position, size):
-    colliders.append({"id": name, "position": position, "size": size})
+def collider(name, position, size, yaw=0):
+    entry = {"id": name, "position": position, "size": size}
+    if yaw:
+        entry["yaw"] = yaw
+    colliders.append(entry)
 
 
 def architecture():
@@ -251,10 +280,11 @@ def architecture():
     oval_face("Reflective Lime Inlay", (-.35, .005, -.28), (6.32, 7.32), "Lime Terrazzo", "floor")
     box("Roof Slab", (0, 5.3, -.4), (15.3, .56, 16.2), "Warm Ceiling", .35, "shell")
     box("Aquarium Back Wall", (0, 2.55, -8.13), (15.5, 5.4, .55), "Shell Porcelain", .25, "shell")
-    box("West Wall", (-7.54, 2.6, -.2), (.55, 5.3, 16), "Shell Porcelain", .15, "shell")
-    box("South Wall", (0, 2.6, 7.69), (15.4, 5.3, .4), "Shell Porcelain", .18, "shell")
-    for x in (-7.24, 7.24):
-        box("Glazed Skirt", (x, .12, -.35), (.19, .24, 15.1), "Jade Glaze", .055, "shell")
+    wall_opening("Gallery Portal", window, -7.51, (-8.13, 7.74), -2.06, 1.62, "shell", "Lagoon Lacquer")
+    wall_opening("Suite Portal", portal, 7.68, (-7.55, 7.58), -2.80, 1.58, "shell", "Suite Lacquer")
+    box("East Glazed Skirt", (7.24, .12, -.35), (.19, .24, 15.1), "Jade Glaze", .055, "shell")
+    for a, b in ((-7.91, -3.68), (-.44, 7.48)):
+        box("West Glazed Skirt", (-7.24, .12, (a + b) / 2), (.19, .24, b - a), "Jade Glaze", .055, "shell")
     box("Back Skirt", (0, .11, -7.82), (14.8, .22, .14), "Jade Glaze", .045, "shell")
 
     # The tall split arch reads as part of the shell as the opening camera moves.
@@ -294,10 +324,8 @@ def architecture():
         pipe("Pendant Suspension", [(x, 5, z), (x, y, z)], .012, "Brushed Alloy", "furnishings")
         ellipsoid("Turquoise Pendant", (x, y, z), (.31, .245, .31), "Sea Glass", "furnishings")
         cylinder("Pendant Opal Lens", (x, y - .206, z), .16, .061, "Lamp Opal", "furnishings", .022)
-    for x in (-7.36, 7.36):
-        collider("perimeter " + str(x), (x, 2.6, -.32), (.30, 5.2, 15.7))
-    for z in (-7.68, 7.49):
-        collider("perimeter " + str(z), (0, 2.6, z), (15, 5.2, .27))
+    collider("east perimeter", (7.36, 2.6, -.32), (.30, 5.2, 15.7))
+    collider("north perimeter", (0, 2.6, -7.68), (15, 5.2, .27))
     collider("foundation", (0, -.2, -.2), (15.25, .4, 15.6))
 
 
@@ -325,8 +353,7 @@ def arc_segment(name, cx, cz, angle_start, angle_end, yc, radius, width, height,
     return mesh(name, verts, faces, label, group, True)
 
 
-def sofa(name, cx, cz, radius, start, end, cushions, accent="Pearl Upholstery"):
-    group = "furnishings"
+def sofa(name, cx, cz, radius, start, end, cushions, accent="Pearl Upholstery", group="furnishings"):
     arc_segment(name + " Floating Plinth", cx, cz, start, end, .235, radius, .99, .39, "Shell Porcelain", group)
     arc_segment(name + " Paired Recess", cx, cz, start + 2, end - 2, .11, radius, .81, .14, "Jade Glaze", group)
     spacing = (end - start) / cushions
@@ -342,8 +369,8 @@ def sofa(name, cx, cz, radius, start, end, cushions, accent="Pearl Upholstery"):
         ellipsoid(name + " End Cushion", (cx + radius * math.cos(a), .61, cz + radius * math.sin(a)), (.30, .39, .32), accent, group)
 
 
-def table(name, x, z, radius=.62):
-    g = "furnishings"
+def table(name, x, z, radius=.62, *, group="furnishings"):
+    g = group
     cylinder(name + " Foot", (x, .038, z), radius * .57, .065, "Brushed Alloy", g, .025)
     cylinder(name + " Stem", (x, .255, z), .063, .45, "Chrome", g)
     cylinder(name + " Porcelain Top", (x, .511, z), radius, .09, "Shell Porcelain", g, .036)
@@ -351,28 +378,69 @@ def table(name, x, z, radius=.62):
     collider(name, (x, .28, z), (radius * 1.8, .56, radius * 1.8))
 
 
-def leaf(name, start, tip, width, label, group=None):
+def surface_tint(obj, values):
+    colors = obj.data.color_attributes.new(name="SurfaceTint", type="FLOAT_COLOR", domain="POINT")
+    colors.data.foreach_set("color", [channel for rgb in values for channel in (*rgb, 1)])
+    obj.data.color_attributes.active_color = colors
+    tree = obj.data.materials[0].node_tree
+    if "Surface Tint" not in tree.nodes:
+        shader = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+        tint = tree.nodes.new("ShaderNodeVertexColor")
+        tint.name = "Surface Tint"
+        tint.layer_name = colors.name
+        multiply = tree.nodes.new("ShaderNodeMixRGB")
+        multiply.blend_type = "MULTIPLY"
+        multiply.inputs[0].default_value = 1
+        multiply.inputs[1].default_value = obj.data.materials[0].diffuse_color
+        tree.links.new(tint.outputs["Color"], multiply.inputs[2])
+        tree.links.new(multiply.outputs[0], shader.inputs["Base Color"])
+
+
+def leaf(name, start, tip, width, label, group=None, *, translucent=False):
     a, b = Vector(start), Vector(tip)
-    direction = b - a
-    side = direction.cross(Vector((0, 1, 0))).normalized() * width
+    length = b - a
+    side = length.cross(Vector((0, 1, 0))).normalized()
     if side.length < .00001:
-        side = Vector((width, 0, 0))
-    verts = [tuple(a)]
-    for t, w in ((.19, .62), (.43, 1), (.69, .84), (.86, .44)):
-        ridge = a.lerp(b, t) + Vector((0, math.sin(t * PI) * width * .42, 0))
-        verts.extend([tuple(ridge - side * w), tuple(ridge), tuple(ridge + side * w)])
-    verts.append(tuple(b))
-    faces = [(0, 1, 2), (0, 2, 3)]
-    for i in range(3):
-        j = 1 + i * 3
-        faces.extend([(j, j + 3, j + 4, j + 1), (j + 1, j + 4, j + 5, j + 2)])
-    faces.extend([(10, 13, 11), (11, 13, 12)])
-    obj = mesh(name, verts, faces, label, group, True)
-    # Foliage is double sided in the browser. The folded geometry catches distinct highlights.
+        side = Vector((1, 0, 0))
+    up = side.cross(length).normalized()
+    bend = rng.uniform(-.32, .32)
+    phase = rng.uniform(0, math.tau)
+    rows, columns = 13, 8
+    vertices, faces, spine = [tuple(a)], [], [tuple(a)]
+    tint = [(.69, .82, .53)]
+    for i in range(1, rows):
+        t = i / rows
+        curve = math.sin(PI * t)
+        ridge = a.lerp(b, t) + up * width * curve * .66 + side * width * math.sin(t * 5) * .16
+        spine.append(tuple(ridge + up * width * .015))
+        profile = width * curve ** .77 * (1.17 - .37 * t)
+        for j in range(columns + 1):
+            u = 2 * j / columns - 1
+            edge = 1 + math.sin(t * 23 + phase) * .09 * u*u
+            fold = (-.23 * u*u + bend * u * (t - .32)) * profile
+            vertices.append(tuple(ridge + side * profile * u * edge + up * fold))
+            rib = math.exp(-abs(u) * 19) * .22
+            veins = .043 * math.cos(PI * (t * 12 - abs(u) * .84)) ** 8
+            brightness = .76 + .17 * t + rib + veins + .034 * math.sin(phase + i * 2.2 + j)
+            tint.append((brightness * .89, brightness, brightness * (.79 if translucent else .72)))
+    last = len(vertices)
+    stride = columns + 1
+    vertices.append(tuple(b))
+    tint.append((.81, .94, .65))
+    faces.extend((0, j + 2, j + 1) for j in range(columns))
+    for i in range(rows - 2):
+        for j in range(columns):
+            k = 1 + i * stride + j
+            faces.append((k, k + 1, k + stride + 1, k + stride))
+    faces.extend((last - stride + j, last - stride + j + 1, last) for j in range(columns))
+    obj = mesh(name, vertices, faces, label, group, True)
+    surface_tint(obj, tint)
+    if group and width > .125:
+        pipe(name + " Midrib", spine[:-3], width * .014, "Leaf Midrib", group, resolution=1)
     return obj
 
 
-def plant(name, x, y, z, scale, pot=True):
+def plant(name, x, y, z, scale, pot=True, group="furnishings"):
     if pot:
         pot_radius = .18 * scale
         stem_base = y + .25 * scale
@@ -380,18 +448,26 @@ def plant(name, x, y, z, scale, pot=True):
             ("Vase", pot_radius, .27 * scale, y + .136 * scale, "Ceramic"),
             ("Soil", pot_radius * .86, .015 * scale, stem_base + .018, "Earth"),
         ]:
-            cylinder(name + " " + suffix, (x, pos, z), radius, depth, material, "furnishings", min(.036, .025 * scale), 32)
+            cylinder(name + " " + suffix, (x, pos, z), radius, depth, material, group, min(.036, .025 * scale), 32)
     else:
         stem_base = y
-    for i in range(19):
-        t = i * 2.39996 + rng.uniform(-.3, .3)
-        spread = rng.uniform(.12, .42) * scale * (1 - .42 * (i / 19))
-        height = (.12 + i * .029 + rng.uniform(0, .14)) * scale
-        start = (x + math.cos(t) * spread * .32, stem_base + height * .49, z + math.sin(t) * spread * .32)
-        tip = (x + math.cos(t) * spread, stem_base + height, z + math.sin(t) * spread)
-        pipe(name + " Stem", [(x, stem_base, z), start], .012 * scale, "Branch", "furnishings", resolution=1)
-        leaf(name + " Folded Leaf", start, tip, rng.uniform(.07, .135) * scale,
-             rng.choice(("Leaf Olive", "Leaf Bright", "Leaf Forest", "Leaf Sage")), "furnishings")
+    stem = Vector((x, stem_base, z))
+    for level in range(4):
+        heading = level * math.tau / 4 + rng.uniform(-.34, .34)
+        radial = Vector((math.cos(heading), 0, math.sin(heading)))
+        height = rng.uniform(.52, .77) * scale
+        nodes = [stem + radial * (.12 * scale * t*t) + Vector((0, height * t, 0))
+                 for t in (0, .24, .50, .76, 1)]
+        pipe(name + " Stem", [tuple(node) for node in nodes], .0095 * scale, "Branch", group, resolution=2)
+        for i, center in enumerate(nodes[1:]):
+            angle = heading + (-.66 if i % 2 else .66) + rng.uniform(-.27, .23)
+            direction = Vector((math.cos(angle), 0, math.sin(angle)))
+            reach = rng.uniform(.24, .44) * scale * (1 - .115 * i)
+            start = center + direction * (.065 * scale) + Vector((0, .032 * scale, 0))
+            tip = start + direction * reach + Vector((0, reach * (-.21 if i < 2 else .24), 0))
+            pipe(name + " Petiole", [tuple(center), tuple(start)], .0058 * scale, "Branch", group, resolution=1)
+            leaf(name + " Leaf", start, tip, reach * rng.uniform(.28, .37),
+                 rng.choice(("Leaf Olive", "Leaf Bright", "Leaf Forest", "Leaf Sage")), group)
 
 
 def furnishings():
@@ -407,14 +483,327 @@ def furnishings():
     collider("large window planter", (5.92, .33, -5.8), (.84, .66, .84))
     collider("west planter", (-5.95, .27, -.95), (.73, .54, .73))
 
-    z = -4.0
+    z = -5.90
     box("West Built-in Plinth", (-6.78, .17, z), (1.13, .33, 3.3), "Shell Porcelain", .15, "furnishings")
     box("West Built-in Cushion", (-6.77, .39, z), (1.07, .25, 3.25), "Sea Glass", .12, "furnishings")
     collider("wall bench", (-6.78, .27, z), (1.12, .54, 3.25))
 
 
+def lit_ring(name, center, radii, tilt, shell_label, group):
+    x, y, z = center
+    rx, rz = radii
+    coords = []
+    for i in range(128):
+        a = math.tau * i / 128
+        coords.append((x + rx * math.cos(a), y + tilt * math.sin(a), z + rz * math.sin(a)))
+    pipe(name + " enamel", coords, .046, shell_label, group, closed=True)
+    pipe(name + " diffuser", [(x, y - .035, z) for x, y, z in coords],
+         .023, "Lamp Opal", group, closed=True)
+    for i in (10, 52, 93):
+        x, y, z = coords[i]
+        pipe(name + " suspension", [(x, y + .05, z), (x, 5.13, z)],
+             .007, "Brushed Alloy", group, resolution=1)
+
+
+def rounded_path(cx, y, cz, width, length, radius):
+    coords = []
+    for i, (x, z) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for j in range(20):
+            a = math.radians(i * 90 + j * 90 / 19)
+            coords.append((cx + x * (width / 2 - radius) + radius * math.cos(a),
+                           y, cz + z * (length / 2 - radius) + radius * math.sin(a)))
+    return coords
+
+
+def floor_outline(name, points, label, group):
+    mesh(name, points, [tuple(reversed(range(len(points))))], label, group)
+
+
+def wall_opening(name, place, depth, limits, center, width, group, trim):
+    low, high = limits
+    outline = shutter(name + " Crown", place, center, depth, width, 2.41, .95, .014, 5.13,
+                      "Shell Porcelain", group, .50)
+    pipe(name + " Porcelain Bullnose", outline, .15, "Shell Porcelain", group)
+    pipe(name + " Color Inlay", [(x, y + .014, z) for x, y, z in outline], .094, trim, group)
+    for i, (a, b) in enumerate(((low, center - width), (center + width, high))):
+        span = b - a
+        dimensions = (.53, 5.20, span) if place is window else (span, 5.20, .53)
+        position = place((a + b) / 2, 2.58, depth)
+        box(name + " Pier " + str(i), position, dimensions, "Shell Porcelain", .06, group)
+        collider(name + " wall " + str(i), position, dimensions)
+
+
+def aquarium_gallery():
+    group = "gallery"
+    center = (-15.15, -.18)
+    x, z = center
+    box("Gallery Foundation", (x, -.24, z), (15.6, .45, 16.08), "Shell Porcelain", .10, group)
+    floor_outline("Gallery Polished Lagoon", rounded_path(x, .005, z, 15.33, 15.92, .72),
+                  "Gallery Porcelain", "galleryfloor")
+    box("Gallery Ceiling", (x, 5.36, z), (15.5, .50, 16.08), "Gallery Porcelain", .28, group)
+    for label, position, size in (
+        ("Gallery Back Wall", (x, 2.62, -8.02), (15.5, 5.38, .54)),
+        ("Gallery Return Wall", (x, 2.63, 7.63), (15.5, 5.3, .48)),
+        ("Gallery Aquarium Wall", (-22.82, 2.63, z), (.53, 5.35, 15.88)),
+    ):
+        box(label, position, size, "Gallery Porcelain", .19, group)
+        collider(label, position, size)
+    collider("Gallery floor", (x, -.21, z), (15.25, .42, 16))
+    ceiling_cove = rounded_path(x, 4.98, z, 14.60, 14.87, 1.36)
+    pipe("Gallery Ceiling Cove", ceiling_cove, .20, "Shell Porcelain", group, closed=True, resolution=4)
+    pipe("Gallery Ceiling Cove Glow", [(x, y - .13, z) for x, y, z in ceiling_cove],
+         .035, "Lamp Ice", group, closed=True)
+
+    gallery_tank("Gallery Panorama", (-21.12, 2.42, .26), (2.65, 4.25, 9.30), "Gallery")
+    gallery_tank("Gallery Alcove", (-13.50, 2.64, -7.33), (4.42, 3.77, 1.15), "Alcove")
+    gallery_tank("Gallery Cove", (-20.27, 2.02, -5.75), (2.28, 3.05, 1.51), "Cove")
+    for i, (position, radii, tilt) in enumerate((
+        ((-14.25, 4.34, 1.75), (2.50, 1.33), .34),
+        ((-16.10, 3.80, -.82), (1.76, 1.08), -.20),
+        ((-11.85, 4.06, -3.16), (1.32, .91), .26),
+        ((-19.08, 4.53, -2.5), (1.23, .65), .17),
+    )):
+        lit_ring("Gallery Halo " + str(i), position, radii, tilt, "Lagoon Lacquer", group)
+
+    sofa("Gallery Pearl Sectional", -12.3, -4.55, 1.58, 177, 332, 5, group=group)
+    table("Gallery Coffee Table", -12.64, -4.07, .62, group=group)
+    plant("Gallery Window Palm", -9.33, .005, -6.85, 1.93, group=group)
+    plant("Gallery Entry Plant", -10.5, .005, 3.08, 1.29, group=group)
+    plant("Gallery Table Plant", -12.69, .564, -4.07, .42, group=group)
+    collider("Gallery Window Palm", (-9.33, .28, -6.85), (.66, .58, .66))
+    for x, y, z, radius in [(-11.24, 2.91, -5.43, .37), (-14.20, 3.19, -3.38, .26),
+                            (-13.33, 2.12, -6.33, .16), (-11.29, 3.53, -5.49, .17)]:
+        ellipsoid("Gallery Suspended Bubble", (x, y, z), (radius, radius, radius), "Gallery Bubbles", group,
+                  segments=34, rings=18)
+    gallery_staircase()
+    light("Gallery Aquatic Bounce", (-20.0, 3.98, .26), (-13.4, 1.02, -2.1), 575, size=6.0, tint="74E6FF")
+    light("Gallery Ceiling Fill", (-14.45, 4.82, 4.78), (-17.0, .7, -3.2), 555, size=6.5, tint="C8F7FF")
+    light("Gallery Alcove Spill", (-13.15, 3.80, -6.84), (-12.69, .55, -3.3), 320, size=3.0, tint="4CDAFF")
+    light("Gallery Landing Light", (-18.10, 4.64, -5.18), (-19.4, 0, -4.55), 440, size=2.6, tint="DBFCFC")
+
+
+def gallery_tank(name, center, size, style):
+    x, y, z = center
+    w, h, d = size
+    group = "gallery"
+    wax = style == "Gallery"
+    reservoir_center = (x - .48, y, z) if wax else (x, y, z)
+    reservoir_size = (w - .91, h, d) if wax else (w, h, d)
+    box(name + " Reservoir", reservoir_center, reservoir_size, "Lagoon Lacquer", .43, group)
+    front = x + w / 2 if wax else z + d / 2
+    # Backlit glass and the curved ceramic plinth project from the wall. Plant batches
+    # are separate so their silhouettes remain visible through the acrylic.
+    if wax:
+        box(name + " Stage Back", (front - .64, y, z), (.20, h * .90, d * .96), "Gallery Water", .092)
+        box(name + " Stage Canopy", (front - .25, y + h * .47, z), (.96, .22, d * .98), "Lagoon Lacquer", .10, group)
+        box(name + " Stage Base", (front - .20, .41, z), (1.15, .31, d * .99), "Shell Porcelain", .14, group)
+        box(name + " Glazing", (front + .38, y, z), (.08, h * .91, d * .96), "Gallery Glazing", .039)
+        for i in range(1, 5):
+            box(name + " Mullion", (front + .41, y, z - d * .48 + i * d * .192),
+                (.069, h * .91, .061), "Shell Porcelain", .018, group)
+        collider(name, (front, y, z), (1.39, h, d))
+    else:
+        box(name + " Lit Back", (x, y, front + .045), (w * .83, h * .83, .16), "Gallery Water", .075)
+        box(name + " Glazing", (x, y, front + .43), (w * .84, h * .83, .07), "Gallery Glazing", .029)
+        box(name + " Plinth", (x, y - h * .43, front + .15), (w * .88, .26, .65), "Gallery Porcelain", .10, group)
+        collider(name, (x, y, z + .38), (w, h, d + .51))
+    gallery_planting(name, center, size, style)
+
+
+def gallery_planting(name, center, size, style):
+    x, y, z = center
+    w, h, d = size
+    panorama = style == "Gallery"
+    front = x + w / 2 if panorama else z + d / 2
+    if panorama:
+        beds = [(front - .14, .56, z + i * .70) for i in range(-6, 7)]
+    else:
+        beds = [(x + i * w * .136, y - h * .368, front + .255) for i in range(-2, 3)]
+    colors = ("Leaf Forest", "Leaf Sage", "Leaf Bright", "Leaf Olive")
+    for i, (px, py, pz) in enumerate(beds):
+        px += rng.uniform(-.075, .075)
+        pz += rng.uniform(-.085, .085)
+        size = rng.uniform(.15, .26)
+        stone = ellipsoid(name + " River Stones", (px, py + .052, pz),
+                          (size * 1.16, size * .49, size), "Aquarium Stone", segments=15, rings=9)
+        for vertex in stone.data.vertices:
+            vertex.co *= rng.uniform(.90, 1.15)
+        density = 5 + i % 3
+        for index in range(density):
+            drift = rng.uniform(-.26, .26)
+            height = h * rng.uniform(.25, .79) * (1.03 if panorama else .93)
+            stalk = Vector((px + rng.uniform(-.10, .10), py, pz + rng.uniform(-.19, .19)))
+            reach = Vector((drift * (.35 if panorama else 1), height, drift * (1 if panorama else .38)))
+            spine = [stalk + reach * t for t in (0, .21, .43, .64, .83, 1)]
+            spine[2] += Vector((.036, 0, -.050))
+            spine[3] += Vector((-.031, 0, .062))
+            pipe(name + " Kelp Stalk", [tuple(point) for point in spine],
+                 .011 if i % 2 else .009, "Leaf Midrib", resolution=1)
+            for tier, base in enumerate(spine[1:]):
+                bend = (-1 if (tier + index) % 2 else 1) * rng.uniform(.11, .29) * (1.04 - tier * .083)
+                width = rng.uniform(.044, .10) * (1.09 - tier * .06)
+                length = min(.87, height * rng.uniform(.24, .38)) * (1.09 - tier * .085)
+                lateral = (bend * .30, bend) if panorama else (bend, -.065 if tier % 2 else .042)
+                tip = tuple(base + Vector((lateral[0], length, lateral[1])))
+                leaf(name + " Kelp Frond", tuple(base), tip, width,
+                     colors[(i + index + tier) % len(colors)], translucent=True)
+
+
+def gallery_staircase():
+    x, z = -18.90, -5.10
+    group = "gallery"
+    start = 53
+    count = 13
+    for i in range(count):
+        angle = start - i * 10
+        top = (.133 * (i + 1))
+        arc_segment("Gallery Floating Tread " + str(i), x, z, angle - 5, angle + 5,
+                    top * .5, 1.55, 1.36, top, "Shell Porcelain", group)
+        a = math.radians(angle)
+        collider("Gallery Tread " + str(i), (x + 1.55 * math.cos(a), top / 2, z + 1.55 * math.sin(a)),
+                 (1.42, top, .37), yaw=-a)
+    landing_angle = math.radians(start - (count - 1) * 10)
+    end = (x + 1.55 * math.cos(landing_angle), .133 * count, z + 1.55 * math.sin(landing_angle))
+    box("Gallery Mezzanine", (end[0] - .62, end[1] - .095, end[2] - .49),
+        (2.15, .19, 1.15), "Gallery Porcelain", .10, group)
+    collider("Gallery Mezzanine", (end[0] - .62, end[1] - .10, end[2] - .49), (2.15, .20, 1.16))
+    rail = []
+    for i in range(30):
+        t = i / 29
+        a = math.radians(start - 120 * t)
+        rail.append((x + 2.24 * math.cos(a), .95 + 1.73 * t, z + 2.24 * math.sin(a)))
+    pipe("Gallery Stair Handrail", rail, .033, "Brushed Alloy", group)
+    for i, (x, y, z) in enumerate(rail[::5]):
+        pipe("Gallery Stair Rail Post", [(x, y - .86, z), (x, y, z)], .015, "Brushed Alloy", group, resolution=2)
+
+
+def suite_feature_and_rug():
+    box("Suite Feature Wall Lacquer", (.72, 2.54, 19.25), (10.86, 4.88, .14),
+        "Suite Backdrop", .063)
+    randomizer = random.Random(67298)
+    vertices = []
+    faces = []
+    for row in range(65):
+        for column in range(150):
+            x = .46 + (column - 74.5) * .062 + randomizer.uniform(-.025, .025)
+            z = 15.26 + (row - 32) * .062 + randomizer.uniform(-.027, .027)
+            if ((x - .46) / 4.62) ** 2 + ((z - 15.26) / 2.02) ** 2 > 1:
+                continue
+            width = randomizer.uniform(.015, .031)
+            height = randomizer.uniform(.010, .041)
+            i = len(vertices)
+            vertices.extend([(x - width, .019, z), (x, .019 + height, z + width * .33),
+                             (x + width, .019, z), (x, .019, z - width)])
+            faces.extend(((i, i + 1, i + 2), (i + 1, i, i + 3), (i + 2, i + 1, i + 3)))
+    mesh("Suite Tufted Pearl Rug Pile", vertices, faces, "Pearl Pile", smooth=True)
+
+
+def bubble_suite():
+    group = "suite"
+    box("Suite Foundation", (0, -.23, 13.56), (15.35, .45, 12.40), "Shell Porcelain", .13, group)
+    floor_outline("Suite Lime Gloss Floor", rounded_path(0, .005, 13.56, 15.16, 12.24, 1.43),
+                  "Suite Lacquer", "suitefloor")
+    box("Suite Ceiling", (0, 5.27, 13.52), (15.35, .49, 12.38), "Warm Ceiling", .24, group)
+    for label, position, size in (
+        ("Suite Far Wall", (0, 2.6, 19.58), (15.38, 5.3, .48)),
+        ("Suite West Wall", (-7.45, 2.6, 13.55), (.52, 5.3, 12.33)),
+    ):
+        box(label, position, size, "Shell Porcelain", .16, group)
+        collider(label, position, size)
+    collider("Suite East Wall", (7.40, 2.6, 13.55), (.42, 5.2, 12.4))
+    collider("Suite floor", (0, -.20, 13.55), (15.0, .40, 12.35))
+    for i, z in enumerate((9.33, 12.34, 15.35, 18.36)):
+        outline = shutter("Suite Window Head " + str(i), window, z, 7.41, 1.28, 3.79, .74, .18, 5.18,
+                          "Shell Porcelain", group, .51)
+        pipe("Suite Porcelain Window Rim", [(x - .18, y, z) for x, y, z in outline],
+             .082, "Shell Porcelain", group, closed=True)
+        box("Suite Window Sill", (7.29, .13, z), (.64, .26, 2.92), "Shell Porcelain", .09, group)
+        box("Suite Window Pier", (7.41, 2.61, z - 1.51), (.62, 5.2, .42), "Shell Porcelain", .12, group)
+    box("Suite Window End", (7.41, 2.61, 19.63), (.62, 5.2, .46), "Shell Porcelain", .09, group)
+
+    center_x, center_y = .65, 2.56
+    wall_z = 19.18
+    radial_profile("Suite Gilded Capsule Frame", center_x, center_y, 144,
+                   [(2.68, wall_z + .11), (2.60, wall_z - .05), (2.36, wall_z - .24), (2.18, wall_z - .27),
+                    (2.03, wall_z - .19), (1.88, wall_z - .10)], "Shell Porcelain", group, reverse=True)
+    radial_profile("Suite Pistachio Casing", center_x, center_y, 144,
+                   [(2.06, wall_z - .20), (1.99, wall_z - .25), (1.86, wall_z - .31), (1.76, wall_z - .27),
+                    (1.67, wall_z - .17)], "Suite Lacquer", group, reverse=True)
+    radial_profile("Suite Recessed Halo", center_x, center_y, 144,
+                   [(1.74, wall_z - .16), (1.69, wall_z - .17), (1.65, wall_z - .13)],
+                   "Lamp Lime", group, reverse=True)
+    radial_profile("Suite Opal Wall Disc", center_x, center_y, 144,
+                   [(1.665, wall_z - .11), (1.29, wall_z - .135), (.63, wall_z - .168), (.001, wall_z - .184)],
+                   "Suite Inset", group, reverse=True)
+    box("Suite Capsule Plinth", (center_x, .24, 17.62), (6.63, .43, 2.13), "Shell Porcelain", .21, group)
+    collider("Suite Capsule Plinth", (center_x, .30, 17.62), (6.59, .62, 2.02))
+    for i, dx in enumerate((-2.37, -1.18, 0, 1.18, 2.37)):
+        box("Suite Boucle Seat " + str(i), (center_x + dx, .56, 17.54),
+            (1.17, .33, 1.73), "Moss Boucle", .161, group)
+        cushion = ellipsoid("Suite Back Cushion " + str(i), (center_x + dx, .95, 18.22),
+                            (.54, .54, .27), "Moss Boucle", group, segments=42, rings=26)
+        cushion.rotation_euler[1] = rng.uniform(-.12, .12)
+    for i, dx in enumerate((-1.68, -.59, 1.46)):
+        pillow = box("Suite Tufted Pillow " + str(i), (center_x + dx, .91, 17.78),
+                     (.78, .68, .29), "Moss Accent", .136, group)
+        pillow.rotation_euler[0] = rng.uniform(-.40, -.20)
+        pillow.rotation_euler[1] = rng.uniform(-.26, .19)
+
+    oval_face("Suite Pearl Pile Rug", (.46, .019, 15.26), (4.7, 2.06), "Pearl Pile", group, segments=160)
+    suite_feature_and_rug()
+    for angle, size, dx, dy in (
+        (.18, .24, -3.18, 0), (.39, .15, -2.85, .058), (.78, .13, -1.89, 0),
+        (1.1, .22, -.32, .10), (1.4, .18, .88, -.06), (1.95, .30, 1.94, .09),
+        (2.4, .235, 2.62, 0), (2.51, .14, 3.08, 0), (2.83, .19, 3.33, .04),
+        (3.4, .23, 3.25, -.01), (3.8, .17, 2.81, .06), (4.2, .15, -2.74, -.07),
+    ):
+        x = center_x + dx
+        y = 2.47 + math.sin(angle * 2.06) * 1.21 + dy
+        pipe("Suite Acrylic Bubble Relief", [(x + size * math.cos(j * math.tau / 64),
+                                                 y + size * math.sin(j * math.tau / 64), wall_z - .33)
+                                                for j in range(64)],
+             .023 if size > .2 else .014, "Suite Bubble Relief", group, closed=True, resolution=3)
+
+    for i in range(14):
+        a = i * 2.39996
+        y = 2.96 + i * .097
+        r = rng.uniform(.055, .196)
+        x = center_x + math.cos(a) * .39
+        z = 16.70 + math.sin(a) * .37
+        ellipsoid("Suite Pendant Bubble " + str(i), (x, y, z), (r, r, r), "Suite Clear Bubbles", group,
+                  segments=30, rings=18)
+        pipe("Suite Bubble Wire", [(x, y + r, z), (x, 5.04, z)], .0035, "Brushed Alloy", group, resolution=1)
+    for i, (x, z, r) in enumerate(((-2.35, 14.5, .15), (-.84, 15.0, .18), (2.73, 14.92, .20), (4.42, 16.2, .32))):
+        ellipsoid("Suite Lime Ornament " + str(i), (x, r * .76 + .028, z),
+                  (r, r * .78, r), "Suite Lacquer", group, segments=28, rings=16)
+    box("Suite Shelf Plinth", (-5.18, .53, 16.22), (1.73, 1.05, 1.30), "Shell Porcelain", .15, group)
+    box("Suite Cabinet Glass", (-5.18, .57, 15.55), (1.43, .71, .071), "Suite Inset", .031, group)
+    collider("Suite Shelf Plinth", (-5.18, .53, 16.22), (1.73, 1.05, 1.30))
+    plant("Suite Shelf Plant", -5.31, 1.063, 16.22, .48, group=group)
+    plant("Suite Window Broadleaf", 5.56, .014, 17.49, 1.53, group=group)
+    collider("Suite Window Planter", (5.56, .245, 17.49), (.55, .49, .55))
+
+    ceiling_cove = rounded_path(0, 4.94, 13.56, 14.49, 11.47, 1.50)
+    pipe("Suite Ceiling Cove", ceiling_cove, .19, "Shell Porcelain", group, closed=True)
+    pipe("Suite Ceiling Glow", [(x, y - .13, z) for x, y, z in ceiling_cove],
+         .034, "Lamp Lime", group, closed=True)
+    light("Suite Bounce", (5.5, 4.38, 13.84), (-2.61, 0, 16.74), 590, size=6.1, tint="EFFAD7")
+    light("Suite Front Softbox", (-2.75, 4.67, 10.16), (.6, 1.03, 17.65), 550, size=4.4, tint="FFF4D5")
+    light("Suite Halo Fill", (.65, 3.59, 17.07), (.65, .87, 18.07), 235, size=2.7, tint="DCFF9D")
+
+
 def aquarium():
     cx, cy = -1.19, 2.38
+    wall = bpy.data.objects["Aquarium Back Wall"]
+    bpy.ops.mesh.primitive_cylinder_add(vertices=144, radius=1.715, depth=1.45,
+                                       location=xyz((cx, cy, -8.07)), rotation=(PI / 2, 0, 0))
+    bore = bpy.context.object
+    activate(wall)
+    opening = wall.modifiers.new("Cylindrical tank aperture", "BOOLEAN")
+    opening.operation = "DIFFERENCE"
+    opening.object = bore
+    bpy.ops.object.modifier_apply(modifier=opening.name)
+    bpy.data.objects.remove(bore, do_unlink=True)
     radial_profile("Aquarium Porcelain Surround", cx, cy, 128,
                    [(2.49, -7.86), (2.49, -7.72), (2.45, -7.50), (2.38, -7.39), (2.29, -7.37),
                     (2.20, -7.40), (2.14, -7.50), (2.10, -7.68)], "Shell Porcelain", "shell")
@@ -436,7 +825,7 @@ def aquarium():
                    [(1.73, -7.422), (1.42, -7.352), (1.0, -7.311), (.52, -7.292), (.001, -7.285)],
                    "Glass Aquatic")
     box("Aquarium Floating Ledge", (cx, .28, -7.55), (4.45, .31, .64), "Shell Porcelain", .14, "shell")
-    for i in range(25):
+    for i in range(55):
         x = cx + rng.uniform(-1.3, 1.30)
         y = cy - math.sqrt(1.60 ** 2 - (x - cx) ** 2) + rng.uniform(.00, .12)
         z = rng.uniform(-7.94, -7.59)
@@ -461,12 +850,23 @@ def fish(index, pos, size):
     root.location = xyz(pos)
     root.scale = (size, size, size)
     bpy.context.collection.objects.link(root)
-    parts = [
-        ellipsoid("Goldfish Body", (-.033, .012, 0), (.290, .149, .110), "Fish Gold"),
-        ellipsoid("Goldfish Cheek", (-.206, .006, .018), (.102, .105, .085), "Fish Pale", segments=20, rings=12),
-        ellipsoid("Goldfish Eye Iris", (-.224, .048, .098), (.043, .042, .022), "Fish Iris", segments=16),
-        ellipsoid("Goldfish Eye Pupil", (-.238, .054, .111), (.021, .024, .016), "Fish Eye", segments=16),
-    ]
+    body = ellipsoid("Goldfish Body", (-.033, .012, 0), (.290, .149, .110), "Fish Gold", segments=60, rings=36)
+    tint = []
+    for vertex in body.data.vertices:
+        v = vertex.co
+        flank = math.sqrt(max(0, 1 - v.x*v.x))
+        vertex.co.z *= 1.02 - v.x * .16
+        vertex.co.y *= 1.02 - v.x * .21
+        belly = max(0, -v.z) ** .7
+        gold = .75 + math.cos(v.x * 8) * .14 + flank * .08
+        tint.append((.90 + .08 * flank, gold * (.68 + .29 * belly), .46 + .48 * belly))
+    surface_tint(body, tint)
+    parts = [body]
+    for side in (-1, 1):
+        parts.extend([
+            ellipsoid("Goldfish Iris", (-.230, .047, .078 * side), (.035, .032, .018), "Fish Iris", segments=24),
+            ellipsoid("Goldfish Pupil", (-.239, .050, .091 * side), (.018, .018, .014), "Fish Eye", segments=24),
+        ])
     tail = bpy.data.objects.new("Fish Tail Pivot " + str(index), None)
     bpy.context.collection.objects.link(tail)
     tail.parent = root
@@ -489,7 +889,7 @@ def fish(index, pos, size):
     ]))
     for part in parts:
         part.parent = root
-    root.rotation_euler[2] = .11 if index % 2 else -.14
+    root.rotation_euler[2] = .24 if index % 2 else -.31
 
 
 def fin(name, outline, label="Fish Fin"):
@@ -514,8 +914,8 @@ def terrain():
             y = -.24 + weight * (1.18 + 1.08 * math.sin(x * .16 + z * .05) +
                                          .92 * math.cos(z * .21 - x * .07) +
                                          .33 * math.sin(z * .44 + x * .29))
-            if -8 < x < 8 and -8.7 < z < 8:
-                y = -.44
+            if -24.5 < x < 8.1 and -9.2 < z < 8.2 or -8.25 < x < 8.15 and 7.3 < z < 20.3:
+                y = -.60
             verts.append((x, y, z))
     for zi in range(count - 1):
         for xi in range(count - 1):
@@ -549,39 +949,40 @@ def terrain():
 
 
 def tree(x, z, height):
-    pipe("Meadow Trunk", [(x,.1,z),(x-.12,height*.33,z),(x+.08,height*.61,z-.08),(x+.3,height*.88,z)],
-         height*.022, "Branch", resolution=2)
-    canopy_blades = {label: ([], []) for label in ("Leaf Olive", "Leaf Bright", "Leaf Forest", "Leaf Sage")}
-    for i in range(10):
-        a = i * 2.39996
-        r = rng.uniform(.11,.31) * height
-        h = height * (.44 + .049 * i)
-        p = (x + math.cos(a) * r, h + .36, z + math.sin(a) * r)
-        pipe("Meadow Bough", [(x, h*.73,z),p], height*.0085, "Branch", resolution=1)
-        for j in range(7):
-            offset = [rng.uniform(-.18,.18)*height for _ in range(3)]
-            size = rng.uniform(.054,.104)*height
-            canopy = ellipsoid("Meadow Crown", (p[0]+offset[0],p[1]+offset[1],p[2]+offset[2]),
-                               (size, size*.82, size), rng.choice(("Leaf Olive", "Leaf Bright", "Leaf Forest", "Leaf Sage")),
-                               segments=12, rings=8)
-            for v in canopy.data.vertices:
-                v.co *= rng.uniform(.78, 1.22)
-            clump = tuple(p[k] + offset[k] for k in range(3))
-            verts, faces = canopy_blades[canopy.data.materials[0].name]
-            for _ in range(17):
-                phi = rng.uniform(0, PI * 2)
-                y = rng.uniform(-1, 1)
-                horizontal = math.sqrt(1 - y * y)
-                direction = Vector((horizontal * math.cos(phi), y, horizontal * math.sin(phi)))
-                center = Vector(clump) + direction * size * rng.uniform(.70, 1.36)
-                lay = Vector((-math.sin(phi), rng.uniform(-.5, .5), math.cos(phi))).normalized()
-                blade = rng.uniform(.09, .21)
-                a = len(verts)
-                verts.extend([tuple(center - direction * blade), tuple(center - lay * blade * .49),
-                              tuple(center + direction * blade * 1.3), tuple(center + lay * blade * .54)])
-                faces.append((a, a+1, a+2, a+3))
-    for label, (verts, faces) in canopy_blades.items():
-        mesh("Meadow Crown Foliage", verts, faces, label, smooth=True)
+    root, up = Vector((x, -.05, z)), Vector((0, 1, 0))
+    bend = Vector((rng.uniform(-.12, .16), 0, rng.uniform(-.10, .12))) * height
+    trunk = [root + up * height * t + bend * t*t for t in (0, .26, .46, .67, .89)]
+    pipe("Meadow Trunk", [tuple(v) for v in trunk], height * .017, "Branch", resolution=2)
+    vertices, faces, colors = [], [], []
+    greens = ((.36, .44, .25), (.52, .63, .32), (.62, .73, .38), (.75, .84, .47), (.88, .94, .57))
+    for i in range(13):
+        t = .34 + .54 * i / 12
+        angle = i * 2.39996 + rng.uniform(-.23, .23)
+        radial = Vector((math.cos(angle), 0, math.sin(angle)))
+        tangent = radial.cross(up)
+        base = root + up * height * t + bend * t*t
+        end = base + radial * (height * (.33 - .19 * i / 12) * rng.uniform(.72, 1.13)) + up * height * .15
+        mid = base.lerp(end, .46) - up * height * .025
+        pipe("Meadow Bough", [tuple(base), tuple(mid), tuple(end)], height * (.007 - .004 * t), "Branch", resolution=1)
+        for j in range(5):
+            joint = mid.lerp(end, (j + 1) / 6)
+            twig = joint + tangent * (height * rng.uniform(.056, .147) * (-1 if j % 2 else 1)) + up * height * .032
+            pipe("Meadow Bough Twig", [tuple(joint), tuple(twig)], height * .0014, "Branch", resolution=0)
+            for _ in range(27):
+                h = rng.uniform(0, math.tau)
+                direction = Vector((math.cos(h), rng.uniform(-.62, .62), math.sin(h))).normalized()
+                side = direction.cross(up).normalized()
+                vertical = rng.uniform(-.079, .108)
+                center = twig + height * (radial * rng.uniform(-.108, .123) + tangent * rng.uniform(-.11, .11) + up * vertical)
+                scale = height * rng.uniform(.014, .027)
+                start = len(vertices)
+                vertices.extend([tuple(center - direction * scale), tuple(center - side * scale * .45),
+                                 tuple(center + direction * scale * 1.18), tuple(center + side * scale * .45),
+                                 tuple(center + up * scale * .16)])
+                faces.extend((start + k, start + (k + 1) % 4, start + 4) for k in range(4))
+                colors.extend([greens[min(4, rng.randrange(4) + int(vertical > .04))]] * 5)
+    crown = mesh("Meadow Crown Foliage", vertices, faces, "Leaf Canopy", smooth=True)
+    surface_tint(crown, colors)
 
 
 def meadow_grass():
@@ -611,6 +1012,7 @@ def batch_named(prefixes, name):
     if not objects:
         return
     bpy.ops.object.select_all(action="DESELECT")
+    preserve_tints(objects)
     for obj in objects:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
@@ -699,8 +1101,21 @@ def set_world():
     bpy.context.scene.world = world
 
 
+def preserve_tints(objects):
+    if not any(obj.data.color_attributes.get("SurfaceTint") is not None for obj in objects):
+        return
+    for obj in objects:
+        attributes = obj.data.color_attributes
+        color = attributes.get("SurfaceTint")
+        if color is None:
+            color = attributes.new(name="SurfaceTint", type="FLOAT_COLOR", domain="POINT")
+            color.data.foreach_set("color", [1.0] * (4 * len(color.data)))
+        attributes.active_color = color
+
+
 def create_atlas(group):
     objects = groups[group]
+    preserve_tints(objects)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
@@ -727,9 +1142,14 @@ def build():
     architecture()
     furnishings()
     aquarium()
+    aquarium_gallery()
+    bubble_suite()
     terrain()
     batch_named(("Meadow Crown", "Meadow Trunk", "Meadow Bough"), "Landscape Trees")
     batch_named(("Aquarium Gravel", "Aquatic Leaf"), "Aquarium Planting")
+    for feature in ("Panorama", "Alcove", "Cove"):
+        batch_named(("Gallery " + feature + " Kelp", "Gallery " + feature + " River Stones"),
+                    "Gallery " + feature + " Planting")
     ellipsoid("Calibration Sphere", CALIBRATION["position"], (.32, .32, .32), "Chrome", segments=48, rings=24)
     for name in ATLAS:
         create_atlas(name)
@@ -855,7 +1275,8 @@ def export():
         "cameras": [dict(shot, fov=VFOV) for shot in CAMERAS], "spawn": "entrance",
         "sun": {"position": SUN, "target": SUN_TARGET, "intensity": 2.15, "color": "#fff2cf"},
         "baked": [{"object": "Baked " + group.capitalize(), "map": "gi-" + group + ".exr"} for group in ATLAS],
-        "reflector": {"object": floor, "position": [0, .005, 0]},
+        "reflector": {"object": floor, "position": [0, .005, 0],
+                      "additionalSurfaces": ["Baked Galleryfloor", "Baked Suitefloor"]},
         "probes": [dict(p, map="probe-" + p["id"] + ".exr") for p in PROBES],
         "colliders": json.loads(scene["asset_colliders"]),
         "sphere": dict(CALIBRATION, object="Calibration Sphere"),

@@ -9,6 +9,8 @@ The browser captures and Cycles renders use the same camera position, direction,
 | Entrance | [Image](cycles/entrance.png) | [Image](browser/webgpu-entrance.png) | [Image](browser/webgl2-entrance.png) |
 | Aquarium | [Image](cycles/aquarium.png) | [Image](browser/webgpu-aquarium.png) | [Image](browser/webgl2-aquarium.png) |
 | Window | [Image](cycles/window.png) | [Image](browser/webgpu-window.png) | [Image](browser/webgl2-window.png) |
+| Aquarium Gallery | [Image](cycles/gallery.png) | [Image](browser/webgpu-gallery.png) | [Image](browser/webgl2-gallery.png) |
+| Bubble Suite | [Image](cycles/suite.png) | [Image](browser/webgpu-suite.png) | [Image](browser/webgl2-suite.png) |
 
 The entrance arch, fish tank outline, and major floor and wall shadows align across the matching views. Window and seating detail remain visible in the planar floor reflection. In the sphere pair, the contact shadow and reflected highlight update as the sphere changes position. [Before](browser/sphere-before.png) · [After](browser/sphere-after.png)
 
@@ -22,7 +24,7 @@ The Blender neutral-receiver fixture measured red indirect illumination at 17.32
 - The aquarium is a deliberately shallow stage with transmissive glazing, a lit curved back, and procedural caustics. The browser's reflection and lighting responses differ from the path-traced reference, especially at grazing angles and over the glazing.
 - Software ray tracing remains experimental. The shipped reflection path uses planar, screen-space, and baked environment techniques.
 
-## Performance
+## Performance before the interior expansion
 
 Apple M1 Max, Chromium 159.0.8154.6, headless WebGPU High, native 1920 × 1080, with a fixed camera and sphere route. Each run lasted 60 seconds.
 

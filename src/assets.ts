@@ -13,9 +13,9 @@ export type Suite = {
   spawn: string;
   sun: { position: Triple; target: Triple; intensity: number; color: string };
   baked: { object: string; map: string }[];
-  reflector: { object: string; position: Triple };
+  reflector: { object: string; position: Triple; additionalSurfaces?: string[] };
   probes: Probe[];
-  colliders: { id: string; position: Triple; size: Triple }[];
+  colliders: { id: string; position: Triple; size: Triple; yaw?: number }[];
   sphere: { object: string; position: Triple; radius: number };
   materials: Record<string, Triple>;
 };
@@ -27,7 +27,7 @@ export type LoungeAssets = {
   probes: Texture[];
   lightmaps: Map<Object3D, Texture>;
   sphere: Mesh;
-  floor: Mesh;
+  floors: Object3D[];
 };
 
 const url = (name: string) => import.meta.env.BASE_URL + 'lounge/' + name;
@@ -68,5 +68,6 @@ export async function loadLounge(onProgress: (ratio: number) => void): Promise<L
     return object as T;
   }
   const lightmaps = new Map(suite.baked.map((bake, index) => [find(bake.object), bakes[index]]));
-  return { suite, model, sky, probes, lightmaps, sphere: find<Mesh>(suite.sphere.object), floor: find<Mesh>(suite.reflector.object) };
+  const floors = [suite.reflector.object, ...(suite.reflector.additionalSurfaces ?? [])].map(find);
+  return { suite, model, sky, probes, lightmaps, sphere: find<Mesh>(suite.sphere.object), floors };
 }

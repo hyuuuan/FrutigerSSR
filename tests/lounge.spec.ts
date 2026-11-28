@@ -107,3 +107,41 @@ test('walking into the polished sphere moves its rigid body', async ({ page }) =
     await page.keyboard.press('Escape');
   }
 });
+
+async function walkTo(page: Page, x: number, z: number, tolerance = .38) {
+  await page.evaluate(({ x, z }) => {
+    const api = (window as any).loungeVerification;
+    api.aim([x, api.camera()[1], z]);
+  }, { x, z });
+  await page.keyboard.down('KeyW');
+  try {
+    await expect.poll(() => page.evaluate(({ x, z }) => {
+      const position = (window as any).loungeVerification.camera() as number[];
+      return Math.hypot(position[0] - x, position[2] - z);
+    }, { x, z }), { timeout: 12_000, intervals: [60, 70, 80] }).toBeLessThan(tolerance);
+  } finally {
+    await page.keyboard.up('KeyW');
+  }
+}
+
+test('walks through both new portals from the original lounge', async ({ page }) => {
+  await enter(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await walkTo(page, -2.80, 9.85);
+  await walkTo(page, -2.80, 5.75);
+  await walkTo(page, -1.20, 4.58);
+  await walkTo(page, -1.45, -2.02);
+  await walkTo(page, -10.45, -2.06);
+});
+
+test('climbs the gallery staircase on its physics treads', async ({ page }) => {
+  await enter(page, '/?verify&room=gallery');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const waypoint = (degrees: number) => {
+    const a = degrees * Math.PI / 180;
+    return [-18.90 + 1.55 * Math.cos(a), -5.10 + 1.55 * Math.sin(a)] as const;
+  };
+  await walkTo(page, ...waypoint(70), .26);
+  for (const angle of [45, 16, -13, -43, -65]) await walkTo(page, ...waypoint(angle), .25);
+  expect(await page.evaluate(() => (window as any).loungeVerification.camera()[1])).toBeGreaterThan(2.91);
+});
