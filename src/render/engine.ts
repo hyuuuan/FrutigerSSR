@@ -15,6 +15,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { LoungeAssets, Shot } from '../assets';
 import type { Graphics, Preferences, Quality } from '../settings';
 import { materialControls, shadeLounge } from './materials';
+import { roomVisibility } from './room-visibility';
 import { GpuTimer } from './timing';
 
 export const debugModes = ['beauty', 'normals', 'depth', 'roughness', 'lightmap UV', 'baked only', 'sun only', 'reflection', 'AO'] as const;
@@ -49,10 +50,12 @@ export class LoungeRenderer {
   private debugMode: DebugMode = 'beauty';
   private overrides: Overrides = {};
   private shadowNeedsUpdate = true;
+  private outdoorShadow = false;
   private lastSphereShadow = new Vector3(Infinity, 0, 0);
   private pinnedAspect: number | null = null;
   private timer?: GpuTimer;
   private timing = false;
+  private warmingUp = false;
   private active = { planar: false, ssr: false, ao: false, temporal: false, bloom: false };
   private planarBaseUpdate: typeof NodeUpdateType[keyof typeof NodeUpdateType];
   private readonly debugMaterials = new Map<string, MeshBasicNodeMaterial>();
@@ -81,14 +84,13 @@ export class LoungeRenderer {
 
     this.renderer.info.autoReset = false;
     this.scene.background = assets.sky;
-    this.sun = new DirectionalLight(new Color(assets.suite.sun.color), assets.suite.sun.intensity * Math.PI);
+    this.sun = new DirectionalLight(new Color(assets.suite.sun.color), assets.suite.sun.intensity);
     this.sun.position.fromArray(assets.suite.sun.position);
     this.sun.target.position.fromArray(assets.suite.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.bias = -.00024;
     this.sun.shadow.normalBias = .024;
-    this.sun.shadow.radius = 3;
     this.sun.shadow.camera.left = -19;
     this.sun.shadow.camera.right = 22;
     this.sun.shadow.camera.top = 20;
@@ -105,14 +107,33 @@ export class LoungeRenderer {
     this.scene.add(ground);
     this.reflections = reflector({ target: ground, resolutionScale: .5, generateMipmaps: true, bounces: false });
     const planar = this.reflections.reflector;
+    const selectRooms = roomVisibility(assets);
+    if (selectRooms) {
+      const reflectedCamera = planar.getVirtualCamera(this.camera);
+      // Shadow maps have their own camera and must retain all of the casters.
+      this.sun.shadow.camera.layers.enableAll();
+      this.scene.onBeforeRender = (_renderer, _scene, camera) => {
+        if (camera !== this.camera && camera !== reflectedCamera) return;
+        if (this.warmingUp) {
+          camera.layers.enableAll();
+          return;
+        }
+        selectRooms(camera);
+        // Reflections through a doorway also need rooms visible to the player.
+        if (camera === reflectedCamera) camera.layers.mask |= this.camera.layers.mask;
+      };
+    }
     const capture = planar.updateBefore.bind(planar);
     planar.updateBefore = frame => {
       // All three floors read the same planar texture. Hide them while it is being captured.
       const visible = assets.floors.filter(surface => surface.visible);
       for (const surface of visible) surface.visible = false;
+      const background = this.scene.background;
+      this.scene.background = assets.radiance;
       try {
         return capture(frame);
       } finally {
+        this.scene.background = background;
         for (const surface of visible) surface.visible = true;
       }
     };
@@ -153,7 +174,8 @@ export class LoungeRenderer {
       this.sun.shadow.map = null;
       this.shadowNeedsUpdate = true;
     }
-    this.sun.shadow.radius = { low: 1, medium: 2, high: 3, ultra: 4 }[shadows];
+    // Keep the sun's penumbra about the same width as the shadow resolution changes.
+    this.sun.shadow.radius = .10 * size / (this.sun.shadow.camera.right - this.sun.shadow.camera.left);
     this.camera.fov = preferences.fov;
     this.resize(this.width, this.height);
     this.rebuildPipeline();
@@ -165,7 +187,7 @@ export class LoungeRenderer {
     this.controls.baked.value = mode === 'sun only' ? 0 : 1;
     this.controls.direct.value = mode === 'baked only' ? 0 : 1;
     this.controls.reflectionGain.value = mode === 'baked only' || mode === 'sun only' ? 0 : 1;
-    this.sun.intensity = this.assets.suite.sun.intensity * Math.PI * this.controls.direct.value;
+    this.sun.intensity = this.assets.suite.sun.intensity * this.controls.direct.value;
     this.applyDiagnosticMaterial(mode);
     this.rebuildPipeline();
   }
@@ -212,7 +234,7 @@ export class LoungeRenderer {
     this.active = { planar, ssr: traces, ao: contact, temporal, bloom: glow };
     this.controls.planar.value = planar ? 1 : 0;
     this.reflections.reflector.updateBeforeType = planar ? this.planarBaseUpdate : NodeUpdateType.NONE;
-    this.reflections.reflector.resolutionScale = method === 'ultra' ? .72 : method === 'planar' ? .32 : .5;
+    this.reflections.reflector.resolutionScale = method === 'ultra' ? .76 : method === 'planar' ? .40 : .58;
 
     const previous = this.pipeline;
     const resources = this.resources;
@@ -267,11 +289,12 @@ export class LoungeRenderer {
       const ambient = ao(depth, normals, this.camera);
       ambient.radius.value = .55;
       ambient.thickness.value = .26;
-      ambient.samples.value = post === 'ultra' ? 12 : 8;
+      ambient.samples.value = temporal || post === 'ultra' ? 12 : 8;
+      ambient.useTemporalFiltering = temporal;
       ambient.resolutionScale = post === 'ultra' ? .65 : .5;
       this.resources.push(ambient);
       const visibility = ambient.getTextureNode().r;
-      result = vec4(result.rgb.mul(mix(1, visibility, .46)), result.a);
+      result = vec4(result.rgb.mul(mix(1, visibility, .34)), result.a);
       if (this.debugMode === 'AO') result = vec4(vec3(visibility), 1);
     }
     if (temporal) {
@@ -335,6 +358,7 @@ export class LoungeRenderer {
   render() {
     const size = this.active.planar && this.reflections.reflector.resolutionScale;
     if (size) this.reflections.reflector.updateBeforeType = this.planarBaseUpdate;
+    this.updateSunCapture();
     const sphereMoved = this.assets.sphere.position.distanceToSquared(this.lastSphereShadow) > .00015;
     if (this.shadowNeedsUpdate || sphereMoved) {
       this.sun.shadow.needsUpdate = true;
@@ -351,13 +375,48 @@ export class LoungeRenderer {
     }
   }
 
+  private updateSunCapture() {
+    const outdoor = this.camera.position.x > 8.1;
+    if (outdoor === this.outdoorShadow) return;
+    this.outdoorShadow = outdoor;
+    const shadow = this.sun.shadow;
+    const capture = shadow.camera;
+    this.sun.position.fromArray(this.assets.suite.sun.position);
+    this.sun.target.position.fromArray(this.assets.suite.sun.target);
+    if (outdoor) {
+      // Move the shadow capture over the campus while keeping the same sunlight direction.
+      this.sun.position.sub(this.sun.target.position).setLength(62);
+      this.sun.target.position.set(28, 2, 4);
+      this.sun.position.add(this.sun.target.position);
+    }
+    capture.left = outdoor ? -24 : -19;
+    capture.right = outdoor ? 25 : 22;
+    capture.top = outdoor ? 19 : 20;
+    capture.bottom = outdoor ? -17 : -19;
+    capture.far = outdoor ? 106 : 58;
+    capture.updateProjectionMatrix();
+    shadow.radius = .10 * shadow.mapSize.x / (capture.right - capture.left);
+    this.shadowNeedsUpdate = true;
+  }
+
   async warmup() {
     const device = this.device;
     device?.pushErrorScope('validation');
+    // Warm the real render passes with materials from every room before the first turn.
+    this.warmingUp = true;
+    const culled: Object3D[] = [];
+    this.scene.traverse(object => {
+      if (object.frustumCulled) {
+        culled.push(object);
+        object.frustumCulled = false;
+      }
+    });
     try {
       this.render();
-      await this.renderer.compileAsync(this.scene, this.camera);
+      await device?.queue.onSubmittedWorkDone();
     } finally {
+      for (const object of culled) object.frustumCulled = true;
+      this.warmingUp = false;
       const error = await device?.popErrorScope();
       if (error) throw new Error(error.message);
     }
@@ -391,7 +450,7 @@ export class LoungeRenderer {
     this.pipeline?.dispose();
     this.resources.forEach(item => item.dispose());
     this.reflections.dispose();
-    const textures = new Set<Texture>([this.assets.sky, ...this.assets.probes, ...this.assets.lightmaps.values()]);
+    const textures = new Set<Texture>([this.assets.sky, this.assets.radiance, ...this.assets.probes, ...this.assets.lightmaps.values()]);
     textures.forEach(item => item.dispose());
     this.stage.artDebug.forEach((mesh, index) => {
       mesh.geometry.dispose();

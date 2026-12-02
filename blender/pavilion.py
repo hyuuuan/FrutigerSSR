@@ -34,8 +34,11 @@ PROBES = [
     {"id": "suite", "position": [.1, 1.77, 14.25], "min": [-7.4, 0, 7.46], "max": [7.4, 5.2, 19.6]},
 ]
 CALIBRATION = {"position": [0.92, 0.32, 0.8], "radius": 0.32}
-ATLAS = {"floor": 768, "shell": 1536, "furnishings": 1024, "gallery": 1536,
+ATLAS = {"floor": 768, "shell": 2048, "windows": 2048, "furnishings": 2048, "gallery": 1536,
          "galleryfloor": 768, "suite": 1536, "suitefloor": 768}
+PADDED_ATLASES = {"shell", "windows", "furnishings"}
+MEADOW_SHADES = ("4EAB20", "66C727", "83E735")
+GRASS_SHADES = ("60BD28", "71D12C", "7DDA34")
 rng = random.Random(40387)
 groups = {}
 materials = {}
@@ -96,6 +99,7 @@ def palette():
         pane.inputs["Transmission Weight"].default_value = .92
         pane.inputs["IOR"].default_value = 1.16
     mat("Pearl Upholstery", "EEE8CB", .41, coat=.13)
+    mat("Aqua Upholstery", "54A99C", .48, coat=.06)
     mat("Upholstery Seam", "C6C09F", .57)
     mat("Sea Glass", "54A99C", .32, coat=.32)
     mat("Pool Dark", "105A59", .39)
@@ -110,6 +114,12 @@ def palette():
     mat("Fish Eye", "191309", .19)
     mat("Lamp Opal", "FFF4CD", .3, emission=2.2)
     mat("Ceramic", "E9E8CB", .38)
+    mat("Cobalt Enamel", "2878C7", .23, coat=.45)
+    mat("Pool Enamel", "4DDACF", .22, coat=.4)
+    mat("Citrus Enamel", "E4CB45", .27, coat=.34)
+    mat("Apricot Enamel", "F18E57", .29, coat=.38)
+    mat("Paper", "F2E9D4", .88)
+    mat("Audio Graphite", "243E49", .43)
     mat("Leaf Olive", "668745", .57)
     mat("Leaf Bright", "85A04A", .51)
     mat("Leaf Forest", "30653E", .53)
@@ -118,9 +128,9 @@ def palette():
     mat("Leaf Midrib", "859454", .56)
     mat("Branch", "61513A", .81)
     mat("Earth", "485131", .93)
-    mat("Meadow", "7EA648", .92)
-    for index, tint in enumerate(["789E45", "84AA4D", "90B354", "689744", "9CB758"]):
-        mat("Meadow " + str(index), tint, .92)
+    mat("Meadow", MEADOW_SHADES[-1], .92)
+    for index, tint in enumerate(GRASS_SHADES):
+        mat("Meadow Blade " + str(index), tint, .92)
     glass = mat("Glass Aquatic", "D5F7DF", .072, coat=.18)
     glass.inputs["Transmission Weight"].default_value = 1
     glass.inputs["IOR"].default_value = 1.34
@@ -150,7 +160,7 @@ def activate(obj):
     bpy.context.view_layer.objects.active = obj
 
 
-def bevel(obj, width, segments=3):
+def bevel(obj, width, segments=3, smooth=False):
     mod = obj.modifiers.new("Radius", "BEVEL")
     mod.width = width
     mod.segments = segments
@@ -158,13 +168,15 @@ def bevel(obj, width, segments=3):
     mod.angle_limit = .35
     activate(obj)
     bpy.ops.object.modifier_apply(modifier=mod.name)
+    if smooth:
+        obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
     normal = obj.modifiers.new("Weighted surface normals", "WEIGHTED_NORMAL")
     normal.keep_sharp = True
     bpy.ops.object.modifier_apply(modifier=normal.name)
     return obj
 
 
-def box(name, location, dimensions, label, width=0, group=None):
+def box(name, location, dimensions, label, width=0, group=None, *, smooth_bevel=False):
     bpy.ops.mesh.primitive_cube_add(size=1, location=xyz(location))
     obj = bpy.context.object
     obj.name = name
@@ -172,7 +184,7 @@ def box(name, location, dimensions, label, width=0, group=None):
     obj.scale.y = abs(obj.scale.y)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     if width:
-        bevel(obj, width)
+        bevel(obj, width, segments=8 if smooth_bevel else 3, smooth=smooth_bevel)
     return register(obj, label, group)
 
 
@@ -282,7 +294,7 @@ def architecture():
     box("Aquarium Back Wall", (0, 2.55, -8.13), (15.5, 5.4, .55), "Shell Porcelain", .25, "shell")
     wall_opening("Gallery Portal", window, -7.51, (-8.13, 7.74), -2.06, 1.62, "shell", "Lagoon Lacquer")
     wall_opening("Suite Portal", portal, 7.68, (-7.55, 7.58), -2.80, 1.58, "shell", "Suite Lacquer")
-    box("East Glazed Skirt", (7.24, .12, -.35), (.19, .24, 15.1), "Jade Glaze", .055, "shell")
+    box("East Glazed Skirt", (7.24, .12, -.35), (.19, .24, 15.1), "Jade Glaze", .055, "windows")
     for a, b in ((-7.91, -3.68), (-.44, 7.48)):
         box("West Glazed Skirt", (-7.24, .12, (a + b) / 2), (.19, .24, b - a), "Jade Glaze", .055, "shell")
     box("Back Skirt", (0, .11, -7.82), (14.8, .22, .14), "Jade Glaze", .045, "shell")
@@ -300,18 +312,22 @@ def architecture():
 
     for i, z in enumerate((-6.35, -3.48, -.61, 2.26, 5.13)):
         outline = shutter("East Arch Head " + str(i), window, z, 7.39, 1.245, 3.54, .96, .27, 5.34,
-                          "Shell Porcelain", "shell", .44)
+                          "Shell Porcelain", "windows", .44)
         pipe("Window Interior Bullnose " + str(i), [(x - .19, y, pz) for x, y, pz in outline],
-             .075, "Shell Porcelain", "shell", True)
+             .075, "Shell Porcelain", "windows", True, resolution=6)
         pipe("Window Metal Gasket " + str(i), [(x - .084, y + .006, pz) for x, y, pz in outline],
-             .020, "Brushed Alloy", "shell", True)
-        box("Window Transom " + str(i), (7.41, 3.56, z), (.09, .036, 2.49), "Brushed Alloy", .01, "shell")
-        box("Window Sill " + str(i), (7.37, .19, z), (.71, .23, 2.86), "Shell Porcelain", .075, "shell")
+             .020, "Brushed Alloy", "windows", True)
+        box("Window Transom " + str(i), (7.41, 3.56, z), (.09, .036, 2.49), "Brushed Alloy", .01, "windows")
+        box("Window Sill " + str(i), (7.37, .19, z), (.71, .23, 2.86),
+            "Shell Porcelain", .075, "windows", smooth_bevel=True)
         if i < 4:
-            box("Window Pier " + str(i), (7.41, 2.63, z + 1.435), (.62, 5.25, .40), "Shell Porcelain", .12, "shell")
+            box("Window Pier " + str(i), (7.41, 2.63, z + 1.435), (.62, 5.25, .52),
+                "Shell Porcelain", .085, "windows", smooth_bevel=True)
     for z in (-7.8, 6.57):
-        box("Window End Pier", (7.41, 2.66, z), (.64, 5.3, .47), "Shell Porcelain", .12, "shell")
-    box("East End Wall", (7.43, 2.62, 7.14), (.61, 5.34, 1.2), "Shell Porcelain", .12, "shell")
+        box("Window End Pier", (7.41, 2.66, z), (.64, 5.3, .53),
+            "Shell Porcelain", .085, "windows", smooth_bevel=True)
+    box("East End Wall", (7.43, 2.62, 7.14), (.61, 5.34, 1.2),
+        "Shell Porcelain", .12, "windows", smooth_bevel=True)
 
     # Recessed soffit lighting and curved architectural details.
     for x in (-6.1, 5.95):
@@ -330,17 +346,28 @@ def architecture():
 
 
 def arc_segment(name, cx, cz, angle_start, angle_end, yc, radius, width, height, label, group, squish=1):
-    count = 18
-    profile_count = 20
+    upholstered = label == "Pearl Upholstery"
+    count = 32 if upholstered else 18
+    profile_count = 40 if upholstered else 20
+    quadrant = profile_count // 4
+    profile = []
+    for k in range(profile_count):
+        p = math.tau * k / profile_count
+        if upholstered:
+            u = (k % quadrant) / quadrant
+            p = (k // quadrant) * PI / 2 + math.atan2(u ** (1 / .52), (1 - u) ** (1 / .52))
+        profile.append((math.copysign(abs(math.cos(p)) ** .52, math.cos(p)),
+                        math.copysign(abs(math.sin(p)) ** .52, math.sin(p))))
     verts = []
     for i in range(count + 1):
         t = i / count
-        a = math.radians(angle_start + (angle_end - angle_start) * t)
         end_rounding = .62 + .38 * min(1, math.sin(PI * t) * 6)
-        for k in range(profile_count):
-            p = 2 * PI * k / profile_count
-            sp = math.copysign(abs(math.sin(p)) ** .52, math.sin(p))
-            cp = math.copysign(abs(math.cos(p)) ** .52, math.cos(p))
+        if upholstered:
+            t = (1 - math.cos(PI * t)) / 2
+            cap = min(1, min(t, 1 - t) / .19)
+            end_rounding = .68 + .32 * math.sqrt(cap * (2 - cap))
+        a = math.radians(angle_start + (angle_end - angle_start) * t)
+        for cp, sp in profile:
             r = radius + width * cp * end_rounding / 2
             verts.append((cx + r * math.cos(a), yc + height * sp * end_rounding / 2, cz + r * math.sin(a) * squish))
     faces = []
@@ -484,9 +511,164 @@ def furnishings():
     collider("west planter", (-5.95, .27, -.95), (.73, .54, .73))
 
     z = -5.90
-    box("West Built-in Plinth", (-6.78, .17, z), (1.13, .33, 3.3), "Shell Porcelain", .15, "furnishings")
-    box("West Built-in Cushion", (-6.77, .39, z), (1.07, .25, 3.25), "Sea Glass", .12, "furnishings")
+    box("West Built-in Plinth", (-6.78, .17, z), (1.13, .33, 3.3),
+        "Shell Porcelain", .15, "furnishings", smooth_bevel=True)
+    box("West Built-in Cushion", (-6.77, .39, z), (1.07, .25, 3.25),
+        "Aqua Upholstery", .12, "furnishings", smooth_bevel=True)
     collider("wall bench", (-6.78, .27, z), (1.12, .54, 3.25))
+
+
+def book_stack(name, x, y, z, covers, group):
+    for i, cover in enumerate(covers):
+        width, length = .31 - i * .029, .23 - i * .015
+        x += .021 * i
+        z -= .014 * i
+        box(name + " Pages", (x, y + .026, z + .006), (width - .018, .038, length - .022),
+            "Paper", .005, group)
+        box(name + " Spine", (x, y + .026, z - length / 2 + .014), (width, .052, .027),
+            cover, .007, group)
+        for offset in (.004, .048):
+            box(name + " Cover", (x, y + offset, z), (width, .008, length), cover, .003, group)
+        y += .052
+
+
+def globe_lamp(name, x, y, z, shade, group, scale=1):
+    cylinder(name + " Foot", (x, y + .034 * scale, z), .21 * scale, .068 * scale,
+             shade, group, .018 * scale, 32)
+    cylinder(name + " Stem", (x, y + .18 * scale, z), .041 * scale, .28 * scale,
+             "Chrome", group, .01 * scale, 24)
+    ellipsoid(name + " Diffuser", (x, y + .39 * scale, z),
+              (.20 * scale, .16 * scale, .20 * scale), "Lamp Opal", group, segments=28, rings=16)
+    ellipsoid(name + " Lacquer Cap", (x, y + .46 * scale, z),
+              (.23 * scale, .12 * scale, .23 * scale), shade, group, segments=32, rings=16)
+
+
+def tea_cup(name, x, y, z, glaze, group):
+    cylinder(name + " Saucer", (x, y + .014, z), .105, .028, "Ceramic", group, .010, 24)
+    cylinder(name + " Cup", (x, y + .071, z), .067, .095, glaze, group, .018, 24)
+    cylinder(name + " Tea", (x, y + .118, z), .048, .006, "Aquarium Sand", group, .002, 24)
+    pipe(name + " Handle", [(x + .070 + .029 * math.cos(math.tau * i / 16),
+                              y + .072 + .028 * math.sin(math.tau * i / 16), z) for i in range(16)],
+         .009, glaze, group, closed=True, resolution=1)
+
+
+def lounge_details():
+    group = "furnishings"
+    x, z = 3.37, -7.19
+    box("Lounge Stereo Credenza", (x, .48, z), (3.15, .84, .79),
+        "Shell Porcelain", .15, group, smooth_bevel=True)
+    box("Lounge Credenza Recessed Foot", (x, .055, z), (2.76, .11, .61), "Jade Glaze", .04, group)
+    collider("Lounge Stereo Credenza", (x, .45, z), (3.13, .90, .79))
+    for dx in (-1.0, 0, 1.0):
+        box("Lounge Credenza Door", (x + dx, .51, z + .392), (.955, .53, .074),
+            "Sea Glass", .034, group, smooth_bevel=True)
+        box("Lounge Credenza Pull", (x + dx, .67, z + .439), (.22, .031, .047), "Chrome", .012, group)
+
+    stereo_z = z + .025
+    box("Lounge Stereo Receiver", (x, 1.005, stereo_z), (1.10, .21, .52), "Brushed Alloy", .056, group)
+    box("Lounge Stereo Receiver Face", (x, 1.01, stereo_z + .258), (.95, .15, .026), "Audio Graphite", .020, group)
+    box("Lounge Stereo Tuner Display", (x - .15, 1.023, stereo_z + .274), (.39, .055, .014), "Pool Enamel", .007, group)
+    for dx in (.23, .39):
+        ellipsoid("Lounge Stereo Dial", (x + dx, 1.017, stereo_z + .286), (.048, .048, .022),
+                  "Chrome", group, segments=20, rings=12)
+    for dx in (-.85, .85):
+        box("Lounge Stereo Speaker", (x + dx, 1.18, stereo_z), (.39, .56, .43), "Shell Porcelain", .070, group)
+        for y, size in ((1.10, .112), (1.32, .071)):
+            ellipsoid("Lounge Speaker Cone", (x + dx, y, stereo_z + .211), (size, size, .024),
+                      "Audio Graphite", group, segments=24, rings=12)
+            ellipsoid("Lounge Speaker Dust Cap", (x + dx, y, stereo_z + .23), (size * .39, size * .39, .019),
+                      "Brushed Alloy", group, segments=20, rings=10)
+    globe_lamp("Lounge Aqua Lamp", 4.67, .90, z, "Pool Enamel", group, .73)
+    book_stack("Lounge Photography Books", 2.09, .90, z, ("Cobalt Enamel", "Citrus Enamel"), group)
+
+    for px, py, radius, glaze in ((2.27, 2.04, .34, "Pool Enamel"), (2.96, 2.45, .52, "Sea Glass"),
+                                    (3.88, 2.77, .66, "Cobalt Enamel"), (4.72, 3.22, .28, "Citrus Enamel"),
+                                    (4.36, 3.75, .17, "Pool Enamel")):
+        ellipsoid("Lounge Wall Bubble Relief", (px, py, -7.835), (radius, radius, .135),
+                  glaze, group, segments=32, rings=18)
+
+    book_stack("Lounge Coffee Table Magazines", -2.79, .562, .43, ("Cobalt Enamel", "Apricot Enamel"), group)
+    tea_cup("Lounge Coffee Cup", -3.03, .562, .67, "Ceramic", group)
+    tea_cup("Lounge Window Espresso", 3.78, .562, -2.59, "Citrus Enamel", group)
+    ellipsoid("Lounge Window Pin Dish", (3.65, .586, -2.20), (.145, .031, .098), "Pool Enamel", group)
+    for z, glaze in ((-6.73, "Pearl Upholstery"), (-5.98, "Moss Accent"), (-5.19, "Pearl Upholstery")):
+        pillow = box("Lounge Window Bench Pillow", (-6.93, .76, z), (.26, .50, .53), glaze, .114, group)
+        pillow.rotation_euler[1] = .23
+
+
+def gallery_details():
+    group = "gallery"
+    box("Gallery Bench Recessed Plinth", (-18.60, .18, 3.30), (.67, .36, 2.22), "Lagoon Lacquer", .11, group)
+    box("Gallery Viewing Bench Shell", (-18.57, .37, 3.30), (1.03, .19, 2.68), "Gallery Porcelain", .09, group)
+    box("Gallery Viewing Bench Cushion", (-18.57, .50, 3.30), (.97, .22, 2.61), "Aqua Upholstery", .105, group)
+    collider("Gallery Tank Viewing Bench", (-18.57, .30, 3.30), (1.03, .60, 2.68))
+
+    x, z = -17.16, .81
+    cylinder("Gallery Nautilus Exhibit Plinth", (x, .42, z), .63, .83, "Gallery Porcelain", group, .09, 48)
+    cylinder("Gallery Nautilus Plinth Band", (x, .10, z), .629, .07, "Lagoon Lacquer", group, .024, 48)
+    collider("Gallery Nautilus Exhibit", (x, .66, z), (1.10, 1.32, 1.10))
+    for offset, tilt, glaze in ((-.11, -.24, "Cobalt Enamel"), (.06, .13, "Pool Enamel"), (.20, .32, "Sea Glass")):
+        spiral = []
+        for i in range(65):
+            t = i / 64
+            a = math.tau * 1.45 * t - 1.2
+            r = .052 + .50 * t
+            dx = r * math.cos(a)
+            spiral.append((x + dx, 1.26 + r * math.sin(a), z + offset + dx * tilt))
+        pipe("Gallery Nautilus Ceramic Spiral", spiral, .062, glaze, group)
+    for dx, dz, r in ((-.35, .29, .094), (.25, .22, .12), (.38, -.16, .063)):
+        ellipsoid("Gallery Glazed Exhibit Pebble", (x + dx, .833 + r * .54, z + dz),
+                  (r, r * .58, r * .82), "Pool Enamel", group, segments=20, rings=12)
+
+    for x, y, radius in ((-10.42, 2.86, .43), (-9.43, 3.34, .56), (-10.04, 3.94, .29)):
+        ellipsoid("Gallery Wall Porthole Enamel", (x, y, -7.733), (radius, radius, .072),
+                  "Lagoon Lacquer", group, segments=32, rings=16)
+        ellipsoid("Gallery Wall Porthole Opal", (x, y, -7.674), (radius * .78, radius * .78, .059),
+                  "Pool Enamel", group, segments=32, rings=16)
+    book_stack("Gallery Field Guides", -12.38, .562, -4.03, ("Lagoon Lacquer", "Citrus Enamel"), group)
+    tea_cup("Gallery Coffee Cup", -12.59, .562, -3.80, "Ceramic", group)
+    plant("Gallery Fern Planter", -21.59, .005, 5.82, 1.63, group=group)
+    collider("Gallery Fern Planter", (-21.59, .22, 5.82), (.56, .44, .56))
+
+
+def suite_details():
+    group = "suite"
+    x, z = .82, 15.19
+    cylinder("Suite Low Table Foot", (x, .061, z), .38, .11, "Suite Lacquer", group, .035, 48)
+    cylinder("Suite Low Table Pedestal", (x, .26, z), .22, .35, "Shell Porcelain", group, .05, 48)
+    cylinder("Suite Low Table Top", (x, .447, z), .79, .127, "Shell Porcelain", group, .046, 64)
+    collider("Suite Low Table", (x, .255, z), (1.45, .51, 1.45))
+    cylinder("Suite Tea Tray", (x + .27, .522, z + .04), .36, .026, "Suite Inset", group, .011, 48)
+    for dx, dz, glaze in ((.47, .09, "Ceramic"), (.16, .22, "Citrus Enamel")):
+        tea_cup("Suite Tea Service", x + dx, .535, z + dz, glaze, group)
+    px, pz = x + .23, z - .10
+    ellipsoid("Suite Ceramic Teapot", (px, .65, pz), (.139, .116, .124), "Ceramic", group)
+    ellipsoid("Suite Teapot Lid", (px, .751, pz), (.095, .029, .093), "Suite Lacquer", group)
+    ellipsoid("Suite Teapot Knob", (px, .788, pz), (.028, .023, .028), "Chrome", group, segments=20, rings=10)
+    pipe("Suite Teapot Spout", [(px - .092, .63, pz), (px - .159, .658, pz), (px - .198, .714, pz)],
+         .031, "Ceramic", group)
+    pipe("Suite Teapot Handle", [(px + .115 + .065 * math.cos(math.tau * i / 24),
+                                  .65 + .065 * math.sin(math.tau * i / 24), pz) for i in range(24)],
+         .013, "Suite Lacquer", group, closed=True)
+    book_stack("Suite Design Journals", .38, .5105, 15.27, ("Sea Glass", "Apricot Enamel"), group)
+
+    globe_lamp("Suite Citron Lamp", -4.71, 1.055, 16.27, "Citrus Enamel", group, .81)
+    book_stack("Suite Cabinet Books", -5.65, 1.055, 16.05, ("Sea Glass", "Citrus Enamel", "Shell Porcelain"), group)
+    for z, glaze in ((12.79, "Suite Inset"), (13.99, "Aqua Upholstery")):
+        cylinder("Suite Window Stool Foot", (5.61, .089, z), .31, .164, "Brushed Alloy", group, .038, 40)
+        cylinder("Suite Window Stool Body", (5.61, .287, z), .365, .42, "Shell Porcelain", group, .095, 40)
+        cylinder("Suite Window Stool Cushion", (5.61, .502, z), .343, .13, glaze, group, .047, 40)
+        collider("Suite Window Stool", (5.61, .28, z), (.66, .56, .66))
+    table("Suite Window Side Table", 6.44, 13.37, .40, group=group)
+    cylinder("Suite Citrus Dish", (6.44, .585, 13.37), .197, .047, "Ceramic", group, .018, 32)
+    for dx, dz, r in ((-.078, .038, .055), (.056, -.024, .060), (.057, .069, .048)):
+        ellipsoid("Suite Citrus Fruit", (6.44 + dx, .606 + r * .83, 13.37 + dz),
+                  (r, r * .82, r * .91), "Apricot Enamel", group, segments=20, rings=12)
+
+    for x, y, radius, glaze in ((-6.25, 1.62, .34, "Suite Inset"), (-5.95, 2.45, .58, "Citrus Enamel"),
+                                (-6.46, 3.43, .40, "Suite Inset"), (-5.71, 3.82, .22, "Pool Enamel")):
+        ellipsoid("Suite Wall Bubble Relief", (x, y, 19.297), (radius, radius, .106),
+                  glaze, group, segments=32, rings=18)
 
 
 def lit_ring(name, center, radii, tilt, shell_label, group):
@@ -679,7 +861,7 @@ def gallery_staircase():
 
 def suite_feature_and_rug():
     box("Suite Feature Wall Lacquer", (.72, 2.54, 19.25), (10.86, 4.88, .14),
-        "Suite Backdrop", .063)
+        "Suite Backdrop", .063, "suite")
     randomizer = random.Random(67298)
     vertices = []
     faces = []
@@ -902,13 +1084,14 @@ def fin(name, outline, label="Fish Fin"):
 
 
 def terrain():
-    count = 68
+    count = 102
+    spacing = 2.55 * 67 / (count - 1)
     verts = []
     faces = []
     for zi in range(count):
-        z = -84 + zi * 2.55
+        z = -84 + zi * spacing
         for xi in range(count):
-            x = -74 + xi * 2.55
+            x = -74 + xi * spacing
             distance = max(0, abs(x) - 6, abs(z) - 6)
             weight = min(1, distance / 18)
             y = -.24 + weight * (1.18 + 1.08 * math.sin(x * .16 + z * .05) +
@@ -922,25 +1105,18 @@ def terrain():
             a = zi * count + xi
             faces.append((a, a + count, a + count + 1, a + 1))
     lawn = mesh("Rolling Meadow", verts, faces, "Meadow", smooth=True)
-    colors = ("789E45", "84AA4D", "90B354", "689744", "9CB758")
-    attribute = lawn.data.color_attributes.new(name="MeadowTint", type="FLOAT_COLOR", domain="POINT")
-    for i, (x, y, z) in enumerate(verts):
-        c = linear(colors[round(2 + 1.8 * math.sin(x * .37 + math.sin(z * .25) * 2.1) * math.cos(z * .31))])
-        tint = linear("7EA648")
-        attribute.data[i].color = (*(c[j] / tint[j] for j in range(3)), 1)
-    lawn.data.color_attributes.active_color = attribute
-    meadow = materials["Meadow"]
-    nodes = meadow.node_tree.nodes
-    base = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
-    vertex = nodes.new("ShaderNodeVertexColor")
-    vertex.layer_name = attribute.name
-    mix = nodes.new("ShaderNodeMixRGB")
-    mix.blend_type = "MULTIPLY"
-    mix.inputs[0].default_value = 1
-    mix.inputs[1].default_value = meadow.diffuse_color
-    meadow.node_tree.links.new(vertex.outputs["Color"], mix.inputs[2])
-    meadow.node_tree.links.new(mix.outputs[0], base.inputs["Base Color"])
-    # glTF exports the vertex colors and recovers the material tint from the manifest.
+    shades = [linear(shade) for shade in MEADOW_SHADES]
+    base = shades[-1]
+    colors = []
+    for x, _, z in verts:
+        wave = math.sin(x * .28 + math.sin(z * .19) * 1.7) * math.cos(z * .22)
+        position = 1 + .97 * wave
+        low = int(position)
+        blend = position - low
+        # glTF keeps vertex colors in [0, 1]. The manifest restores the base tint.
+        colors.append(tuple((shades[low][j] * (1 - blend) + shades[low + 1][j] * blend) / base[j]
+                            for j in range(3)))
+    surface_tint(lawn, colors)
     for x, z, height in [(16,-19,5.8), (19, 4.1, 4.4), (21, -21, 6.4), (19, 13, 5.9), (27, -11, 5.2),
                          (30, 7, 6.2), (37, -28, 6.3), (35, 16, 6.5), (44, -22, 7.5), (46, 5, 5.5),
                          (51, 16, 7.2), (25, 24, 5.7), (15, -29, 5.2), (31, -39, 6.7), (39, 41, 7.3)]:
@@ -996,15 +1172,19 @@ def meadow_grass():
             weight = min(1, distance / 18)
             y = -.24 + weight * (1.18 + 1.08 * math.sin(x * .16 + z * .05) +
                                  .92 * math.cos(z * .21 - x * .07) + .33 * math.sin(z * .44 + x * .29))
-            tall = rng.uniform(.13, .43) * (1 if band == 0 else 1.6)
+            tall = rng.uniform(.10, .32) * (1 if band == 0 else 1.4)
             a = rng.uniform(0, PI * 2)
-            dx = math.cos(a) * .037
-            dz = math.sin(a) * .037
+            dx = math.cos(a) * .018
+            dz = math.sin(a) * .018
+            bend_x = -dz * (2.5 + tall * 7)
+            bend_z = dx * (2.5 + tall * 7)
             first = len(vertices)
-            vertices.extend([(x-dx,y-.10,z-dz),(x+dx,y-.10,z+dz),
-                             (x+dx*1.3,y+tall*.49,z+dz*.5),(x+dx*3.8,y+tall,z+dz*1.4)])
-            faces.extend([(first,first+1,first+2),(first,first+2,first+3)])
-        mesh("Meadow Grass " + str(band), vertices, faces, "Meadow " + str(1 + band), smooth=True)
+            vertices.extend([(x - dx, y - .10, z - dz), (x + dx, y - .10, z + dz),
+                             (x + bend_x * .3 + dx * .55, y + tall * .64, z + bend_z * .3 + dz * .55),
+                             (x + bend_x * .3 - dx * .55, y + tall * .64, z + bend_z * .3 - dz * .55),
+                             (x + bend_x, y + tall, z + bend_z)])
+            faces.extend([(first, first+1, first+2, first+3), (first+3, first+2, first+4)])
+        mesh("Meadow Grass " + str(band), vertices, faces, "Meadow Blade " + str(band), smooth=True)
 
 
 def batch_named(prefixes, name):
@@ -1129,7 +1309,11 @@ def create_atlas(group):
     active.data.uv_layers.active_index = 1
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(65), island_margin=.014, area_weight=.13)
+    if group in PADDED_ATLASES:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(65), margin_method="FRACTION",
+                                 island_margin=7 / ATLAS[group], area_weight=.13)
+    else:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(65), island_margin=.014, area_weight=.13)
     bpy.ops.object.mode_set(mode="OBJECT")
     active.data.uv_layers.active_index = 0
     active.data.uv_layers[0].active_render = True
@@ -1145,6 +1329,9 @@ def build():
     aquarium_gallery()
     bubble_suite()
     terrain()
+    lounge_details()
+    gallery_details()
+    suite_details()
     batch_named(("Meadow Crown", "Meadow Trunk", "Meadow Bough"), "Landscape Trees")
     batch_named(("Aquarium Gravel", "Aquatic Leaf"), "Aquarium Planting")
     for feature in ("Panorama", "Alcove", "Cove"):
@@ -1205,11 +1392,12 @@ def bake():
             nodes.active = node
             assignments.append((material, old, node))
         print("Baking", group, size, flush=True)
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"INDIRECT"}, uv_layer="Lightmap", margin=12)
+        padding = {"margin": 7, "margin_type": "EXTEND"} if group in PADDED_ATLASES else {"margin": 12}
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"INDIRECT"}, uv_layer="Lightmap", **padding)
         first = array("f", [0]) * len(image.pixels)
         image.pixels.foreach_get(first)
         sun.hide_render = True
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"}, uv_layer="Lightmap", margin=12)
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"}, uv_layer="Lightmap", **padding)
         sun.hide_render = False
         second = array("f", [0]) * len(image.pixels)
         image.pixels.foreach_get(second)
@@ -1272,6 +1460,7 @@ def export():
     floor = "Baked Floor"
     manifest = {
         "version": 1, "model": "lounge.glb", "environment": "sky.exr",
+        "reflectionEnvironment": "radiance.exr",
         "cameras": [dict(shot, fov=VFOV) for shot in CAMERAS], "spawn": "entrance",
         "sun": {"position": SUN, "target": SUN_TARGET, "intensity": 2.15, "color": "#fff2cf"},
         "baked": [{"object": "Baked " + group.capitalize(), "map": "gi-" + group + ".exr"} for group in ATLAS],
@@ -1288,8 +1477,8 @@ def export():
 
 def panorama(name, position, width, height, *, world_only=False):
     scene = bpy.context.scene
-    cam = camera("Temporary Probe", position, (position[0]-1, position[1], position[2]))
-    # Cycles longitude zero and Three equirectangular +X have a half-turn offset.
+    # Three samples +X at the center of the equirectangular texture.
+    cam = camera("Temporary Probe", position, (position[0] + 1, position[1], position[2]))
     cam.data.type = "PANO"
     cam.data.panorama_type = "EQUIRECTANGULAR"
     scene.render.resolution_x = width
@@ -1300,7 +1489,7 @@ def panorama(name, position, width, height, *, world_only=False):
         if obj.name == "Calibration Sphere" or (world_only and obj.type == "MESH"):
             old.append((obj, obj.hide_render))
             obj.hide_render = True
-    scene.cycles.samples = int(os.environ.get("FRUTIGER_PROBE_SAMPLES", "10"))
+    scene.cycles.samples = int(os.environ.get("FRUTIGER_PROBE_SAMPLES", "24"))
     scene.render.image_settings.file_format = "OPEN_EXR"
     scene.render.image_settings.color_depth = "16"
     scene.render.filepath = str(PACK / name)
@@ -1310,14 +1499,31 @@ def panorama(name, position, width, height, *, world_only=False):
     bpy.data.objects.remove(cam, do_unlink=True)
 
 
+def capture_environments():
+    world = bpy.context.scene.world.node_tree
+    blend = next(node for node in world.nodes if node.type == "MIX_SHADER")
+    factor = blend.inputs[0]
+    camera_ray = factor.links[0].from_socket
+    panorama("sky.exr", (0, 10, 0), 1024, 512, world_only=True)
+    # Reflected rays use the lighting sky from the World shader.
+    previous_factor = factor.default_value
+    world.links.remove(factor.links[0])
+    factor.default_value = 0
+    try:
+        panorama("radiance.exr", (0, 10, 0), 512, 256, world_only=True)
+        for probe in PROBES:
+            panorama("probe-" + probe["id"] + ".exr", probe["position"], 512, 256)
+    finally:
+        factor.default_value = previous_factor
+        world.links.new(camera_ray, factor)
+
+
 def reference():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.use_denoising = True
-    panorama("sky.exr", (0, 10, 0), 1024, 512, world_only=True)
-    for probe in PROBES:
-        panorama("probe-" + probe["id"] + ".exr", probe["position"], 512, 256)
+    capture_environments()
     scene.cycles.samples = int(os.environ.get("FRUTIGER_REFERENCE_SAMPLES", "28"))
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_depth = "8"

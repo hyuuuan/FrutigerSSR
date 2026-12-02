@@ -13,6 +13,7 @@ Open the URL printed by Vite. Select **Play**, use **WASD** to move, **Shift** t
 
 - **Aquarium Gallery.** Go through the turquoise-trimmed arch on the left wall for panoramic kelp tanks, halo lights, and a climbable staircase. Use `?room=gallery` to start here.
 - **Bubble Suite.** Turn around at the original spawn and go through the lime-trimmed arch for a tufted chaise, clear bubble pendants, and sunlit arches. Use `?room=suite` to start here.
+- **Garden District.** Approach the sliding door by the windows to the right of the original spawn. The promenade leads into the Solarium, Aqua Terminal, and Cloud Observatory. Take either garden ramp to reach the skywalks between their upper floors.
 
 
 `npm run build` produces the deployable static site in `dist/`. Use `npm run preview` to serve it locally.

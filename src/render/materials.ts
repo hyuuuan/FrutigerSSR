@@ -4,7 +4,7 @@ import {
   type DataTexture, type Material, type Node, type NodeBuilder,
 } from 'three/webgpu';
 import {
-  cameraPosition, cameraWorldMatrix, clearcoatNormalView, clearcoatRoughness, color, float, mix, mx_noise_float,
+  cameraPosition, cameraWorldMatrix, clearcoatNormalView, clearcoatRoughness, color, float, fwidth, mix, mx_noise_float,
   normalViewGeometry, normalWorld, pmremTexture, positionWorld, roughness, sin, smoothstep, step, texture, uniform,
   uv, vec2, vec3,
 } from 'three/tsl';
@@ -49,12 +49,13 @@ function captureSampler(assets: LoungeAssets, controls: MaterialControls, roomIn
   const first = assets.suite.probes[roomIndex];
   const second = roomIndex === 0 ? assets.suite.probes[1] : undefined;
   const boundary = positionWorld.sub(vec3(...first.min)).min(vec3(...first.max).sub(positionWorld));
-  const roomWeight = smoothstep(-.38, .85, boundary.x.min(boundary.z)).mul(controls.probes);
+  // Keep the outdoor sky from leaking into reflections on the inside face of a wall.
+  const roomWeight = smoothstep(-.75, 0, boundary.x.min(boundary.z)).mul(controls.probes);
   const weight = smoothstep(-2.7, 4.7, positionWorld.x);
   return (normal: V3Node, level: FNode) => {
     const view = cameraPosition.sub(positionWorld).normalize();
     const direction = mix(view.negate().reflect(normal), normal, level.pow(4)).normalize();
-    const sky = pmremTexture(assets.sky, direction, level).rgb.mul(.55);
+    const sky = pmremTexture(assets.radiance, direction, level).rgb;
     const a = vec3(pmremTexture(assets.probes[roomIndex], projectBox(direction, first.position, first.min, first.max), level).rgb);
     const room = second
       ? mix(a, vec3(pmremTexture(assets.probes[1], projectBox(direction, second.position, second.min, second.max), level).rgb), weight)
@@ -86,11 +87,13 @@ class LoungeSpecular extends EnvironmentNode {
     if (this.mirror) {
       const mirror = this.mirror;
       const weight = this.controls.planar.mul(edge);
-      context.radiance.addAssign(mix(vec3(radiance), vec3(mirror.level(roughness.mul(8).add(.95)).rgb), weight.mul(.77)));
+      // A rough floor spreads reflected detail more at grazing angles.
+      const blur = mix(9, 6, view.dot(normalWorld).abs());
+      context.radiance.addAssign(mix(vec3(radiance), vec3(mirror.level(roughness.mul(blur).add(.65)).rgb), weight.mul(.77)));
       if (context.lightingModel.clearcoatRadiance) {
         const coat = this.sample(clearcoatNormalView.transformDirection(cameraWorldMatrix), clearcoatRoughness);
         context.lightingModel.clearcoatRadiance.addAssign(
-          mix(vec3(coat), vec3(mirror.level(clearcoatRoughness.mul(9).add(.8)).rgb), weight.mul(.71)),
+          mix(vec3(coat), vec3(mirror.level(clearcoatRoughness.mul(blur).add(.65)).rgb), weight.mul(.71)),
         );
       }
     } else {
@@ -193,6 +196,9 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
   const sphereIrradiance = new DiffuseIrradiance(mix(diffuse[0], diffuse[1], smoothstep(-2.7, 4.7, positionWorld.x))
     .mul(controls.baked));
   const skyIrradiance = new DiffuseIrradiance(vec3(.72, .89, 1.07).mul(controls.baked));
+  const outdoorDiffuse = evaluateIrradiance(irradianceCoefficients(assets.radiance)).mul(controls.baked);
+  const outdoorIrradiance = new DiffuseIrradiance(outdoorDiffuse.mul(.78));
+  const campusIrradiance = new DiffuseIrradiance(outdoorDiffuse.mul(.43).add(vec3(.10, .14, .18).mul(controls.baked)));
   const tankIrradiance = new DiffuseIrradiance(vec3(.92, 1.22, 1.32).mul(controls.baked));
   const galleryIrradiance = new DiffuseIrradiance(vec3(.45, 1.17, 1.30)
     .mul(normalWorld.y.mul(.23).add(.91)).mul(controls.baked));
@@ -203,6 +209,11 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
 
   assets.model.traverse(obj => {
     if (obj.name.startsWith('Meadow_Grass') || obj.name.startsWith('Meadow Grass')) vegetation.push(obj);
+    // Individual tufts alias at gameplay distances. The rug shader filters the pile detail by pixel size.
+    if (obj.name.replaceAll('_', ' ') === 'Suite Tufted Pearl Rug Pile') {
+      obj.visible = false;
+      return;
+    }
     if (!(obj instanceof Mesh)) return;
     const bake = [...assets.lightmaps].find(([root]) => ancestorsContain(obj, root));
     const floor = assets.floors.some(surface => ancestorsContain(obj, surface));
@@ -212,9 +223,11 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
     const env = probeRooms.get((gallery ? 'gallery' : suite ? 'suite' : 'lounge')) ?? probeRooms.get('lounge')!;
     const sphere = ancestorsContain(obj, assets.sphere);
     const dynamic = sphere || obj.name.includes('Goldfish') || obj.name.includes('Aquarium_Planting');
-    const isOutside = obj.name.startsWith('Landscape') || obj.name.startsWith('Rolling') || obj.name.startsWith('Meadow');
+    const campus = obj.name.startsWith('Campus');
+    const isOutside = campus || /^(Landscape|Rolling|Meadow)/.test(obj.name);
     const names = (Array.isArray(obj.material) ? obj.material : [obj.material]).map(material => material.name);
-    obj.castShadow = !isOutside && !names.some(name => name === 'Gallery Glazing' || name.includes('Bubbles'));
+    const transparent = names.some(name => name === 'Gallery Glazing' || name === 'Campus Glazing' || name.includes('Bubbles'));
+    obj.castShadow = !transparent && (!isOutside || (campus && !obj.name.startsWith('Campus Door')));
     obj.receiveShadow = true;
     artDebug.push(obj);
 
@@ -223,7 +236,7 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
       const tag = bake?.[0].name ?? (sphere ? 'sphere' : gallery ? 'gallery' : suite ? 'suite' : dynamic ? 'tank' : isOutside ? 'sky' : 'shell');
       const key = tag + '/' + original.uuid;
       if (cache.has(key)) return cache.get(key)!;
-      let incident = sphere ? sphereIrradiance : gallery ? galleryIrradiance :
+      let incident = sphere ? sphereIrradiance : campus ? campusIrradiance : isOutside ? outdoorIrradiance : gallery ? galleryIrradiance :
         suite ? suiteIrradiance : dynamic ? tankIrradiance : skyIrradiance;
       if (bake) {
         const lightUv = uv(1);
@@ -249,24 +262,39 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
         material.clearcoatRoughness = original.clearcoatRoughness;
         material.ior = original.ior;
       }
+      if (material.name === 'Campus Glazing') {
+        const edge = cameraPosition.sub(positionWorld).normalize().dot(normalWorld).abs().oneMinus().pow(2.2);
+        material.side = DoubleSide;
+        material.transparent = true;
+        material.depthWrite = false;
+        material.forceSinglePass = true;
+        material.opacityNode = edge.mul(.43).add(.26);
+      }
       if (material.name.startsWith('Leaf') || material.name.startsWith('Meadow') || material.name === 'Pearl Pile' || (material.name === 'Fish Fin' || material.name === 'Fish Pale')) {
         material.side = DoubleSide;
       }
       if (floor) {
         const grain = mx_noise_float(positionWorld.mul(vec3(18, 2, 18)));
-        material.colorNode = color(material.color).mul(grain.mul(.074).add(.99));
-        material.roughnessNode = grain.mul(.05).add(material.roughness);
-        if (gallery || suite) {
-          material.clearcoat = .68;
-          material.clearcoatRoughness = .087;
-          material.metalness = .10;
-          material.roughnessNode = grain.mul(.041).add(gallery ? .107 : .15);
-        }
+        material.colorNode = color(material.color).mul(grain.mul(.035).add(1));
+        material.roughnessNode = grain.mul(.027).add(material.roughness);
       }
-      if (material.name === 'Pearl Upholstery') {
-        const fabric = mx_noise_float(positionWorld.mul(148));
-        material.roughnessNode = fabric.mul(.07).add(.42);
-        material.colorNode = color(material.color).mul(fabric.mul(.037).add(1.01));
+      if (material.name === 'Pearl Upholstery' || material.name === 'Aqua Upholstery') {
+        const fabricScale = 125;
+        const grain = mx_noise_float(positionWorld.mul(fabricScale));
+        const coverage = smoothstep(.35, 1.25, fwidth(positionWorld).length().mul(fabricScale)).oneMinus();
+        const detail = grain.mul(coverage);
+        material.roughnessNode = detail.mul(.07).add(material.roughness);
+        material.colorNode = color(material.color).mul(detail.mul(.07).add(1));
+        material.sheen = .20;
+        material.sheenRoughness = .78;
+        material.sheenColor.copy(material.color);
+      }
+      if (material.name === 'Meadow') {
+        const ground = positionWorld.xz;
+        const patches = mx_noise_float(positionWorld.mul(vec3(1.7, .2, 1.7)));
+        const grain = mx_noise_float(positionWorld.mul(vec3(15, 1, 15)));
+        const coverage = smoothstep(.35, 1.15, fwidth(ground).length().mul(15)).oneMinus();
+        material.colorNode = color(material.color).mul(patches.mul(.20).add(grain.mul(coverage).mul(.14)).add(1));
       }
       if (gallery && (floor || material.name === 'Gallery Porcelain' || material.name === 'Shell Porcelain')) {
         const fade = smoothstep(0, 7.2, positionWorld.x.add(22)).oneMinus();
@@ -280,9 +308,9 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
           vec2(positionWorld.z.add(positionWorld.x.mul(.41)), positionWorld.y.sub(1.8));
         const ripple = waterRipple(local.x, local.y, controls.clock);
         const wash = smoothstep(-1.30, 2.0, local.y);
-        const water = mix(vec3(color(hero ? 0x085b8c : 0x07516e).rgb),
-          vec3(color(hero ? 0x37cfe9 : 0x45e7f1).rgb), wash);
-        const glow = ripple.mul(hero ? .13 : .22);
+        const water = mix(vec3(color(hero ? 0x176e82 : 0x07516e).rgb),
+          vec3(color(hero ? 0x3bd0df : 0x45e7f1).rgb), wash);
+        const glow = ripple.mul(hero ? .085 : .22);
         material.emissiveNode = water.mul(hero ? .92 : 1.05).add(vec3(.23, .62, .82).mul(glow));
         material.colorNode = water.mul(.60);
       }
@@ -296,7 +324,16 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
         material.emissive.copy(material.color);
         material.emissiveIntensity = .032;
       }
-      if (material.name === 'Moss Boucle' || material.name === 'Moss Accent' || material.name === 'Pearl Pile') {
+      if (material.name === 'Pearl Pile') {
+        const pileScale = 116;
+        const pile = mx_noise_float(positionWorld.mul(pileScale));
+        const detail = smoothstep(.3, 1, fwidth(positionWorld.xz).length().mul(pileScale)).oneMinus();
+        material.colorNode = color(material.color).mul(pile.mul(detail).mul(.13).add(1));
+        material.sheen = .32;
+        material.sheenRoughness = .8;
+        material.sheenColor.copy(material.color);
+      }
+      if (material.name === 'Moss Boucle' || material.name === 'Moss Accent') {
         const thread = mx_noise_float(positionWorld.mul(vec3(174, 205, 191)));
         const tuft = mx_noise_float(positionWorld.mul(74)).mul(.56).add(thread.mul(.44));
         material.colorNode = color(material.color).mul(tuft.mul(.27).add(.94));
@@ -308,9 +345,10 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
         const edge = eye.dot(normalWorld).abs().oneMinus().pow(pane ? 3.2 : 2.6);
         material.transparent = true;
         material.depthWrite = false;
-        material.opacityNode = edge.mul(pane ? .42 : .76).add(pane ? .095 : .085);
+        material.opacityNode = edge.mul(pane ? .40 : .76).add(pane ? .18 : .085);
         material.roughness = pane ? .12 : .085;
-        material.emissiveNode = vec3(.076, .22, .23).mul(edge).mul(pane ? .12 : .42);
+        const highlight = vec3(.076, .22, .23).mul(edge).mul(pane ? .12 : .42);
+        material.emissiveNode = pane ? highlight.add(vec3(.045, .17, .21)) : highlight;
         material.forceSinglePass = true;
       }
       if (material.name === 'Glass Aquatic') {
@@ -320,11 +358,10 @@ export function shadeLounge(assets: LoungeAssets, controls: MaterialControls, mi
         material.thickness = .10;
         material.attenuationColor = new Color(0xc2f9fa);
         material.attenuationDistance = .71;
-        material.roughness = .027;
         const rhythm = sin(positionWorld.x.mul(8).add(controls.clock.mul(.48)));
         const flow = sin(positionWorld.y.mul(6).sub(controls.clock.mul(.64)));
-        material.normalNode = normalViewGeometry.add(vec3(rhythm.mul(.007), flow.mul(.008), 0)).normalize();
-        material.envMap = assets.sky;
+        material.normalNode = normalViewGeometry.add(vec3(rhythm.mul(.004), flow.mul(.005), 0)).normalize();
+        material.envMap = assets.radiance;
       }
       cache.set(key, material);
       return material;
